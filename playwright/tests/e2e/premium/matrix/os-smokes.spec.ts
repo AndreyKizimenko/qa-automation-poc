@@ -78,7 +78,9 @@
  * versions run beside each other. The Windows matrix hosts are one group more:
  * Fleet names an `.msi`'s title after the product inside it and a fleet holds
  * one installer per title, so the three of them take turns with the one
- * `fleet-playwright-smoke-1.0.0.msi`. A `.deb`, an `.rpm` and a tarball are
+ * `fleet-playwright-smoke-1.0.0.msi`. Each takes off a copy the turn before it
+ * left on the fleet (an undo Fleet refused) before uploading its own, so that
+ * failure stays the earlier test's. A `.deb`, an `.rpm` and a tarball are
  * built per test under a name of their own (`helpers/deb.ts`, `rpm.ts`,
  * `tarball.ts`), so the Linux hosts need no such turn.
  *
@@ -141,6 +143,7 @@ import {
   createFleetPolicy,
   deleteFleetPolicies,
   deleteSoftwareTitle,
+  deleteSoftwareTitleByPackageName,
   getAgentOptions,
   getHostCollectedAt,
   getHostSoftwareState,
@@ -293,6 +296,12 @@ async function addPerRunPackage(
 ): Promise<SmokePackage> {
   const fleetId = fleetIdOf(host);
   const built = perRunPackage(entry);
+  // Fleet refuses a second copy of the same .msi on a fleet ("already added
+  // (same SHA-256 hash)"), and every Windows matrix host uploads the same one.
+  // A copy still there is one an earlier test's undo couldn't delete: that test
+  // has already failed for it, so it is taken off here rather than failing this
+  // test and every Windows host after it.
+  if (entry.package === 'msi') await deleteSoftwareTitleByPackageName(request, fleetId, built.fileName);
   const { titleId, name: title } = await uploadSoftwarePackageBuffer(
     request,
     fleetId,
