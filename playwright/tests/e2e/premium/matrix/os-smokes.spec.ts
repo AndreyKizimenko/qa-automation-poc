@@ -301,6 +301,8 @@ async function addPerRunPackage(
   // A copy still there is one an earlier test's undo couldn't delete: that test
   // has already failed for it, so it is taken off here rather than failing this
   // test and every Windows host after it.
+  // TODO(fleetdm/fleet#60117): Fleet's delete of a package can deadlock with other
+  // hosts' installs and answer 422, which is how such a copy has been left.
   if (entry.package === 'msi') await deleteSoftwareTitleByPackageName(request, fleetId, built.fileName);
   const { titleId, name: title } = await uploadSoftwarePackageBuffer(
     request,
