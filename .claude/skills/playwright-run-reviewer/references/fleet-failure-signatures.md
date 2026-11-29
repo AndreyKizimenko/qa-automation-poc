@@ -317,6 +317,16 @@ Each of these looked like something else at first.
   cleanup's helpers hit it, `cleanup-setup` fails and most of the run reads "did not run", so the red
   count says little about what else broke. A route's API-only grants don't follow it unless Fleet ships
   a migration for them: a restricted static user answers 403 on the new route.
+- **A call answered `422 {"message": "Validation Failed", … "reason": "The request could not be processed."}`.**
+  That is no validation: Fleet's encoder sends it for a raw MySQL error (anything but 1062) or a foreign-key error,
+  with the MySQL text replaced by `GenericErrorMessage` (`server/platform/endpointer/transport_error.go`,
+  `safeReason`). The real error is in Fleet's log under the response's `uuid`: search the Render service's log for it
+  around the call's time. A 1213 deadlock or 1451 foreign key on a valid call is Fleet's. A cleanup undo that hits
+  it names the reason and the uuid on its one job-log line (`failureSummary`); the step's error in the HTML report
+  has Fleet's whole answer. Seen 2026-11-28 (nightly 46141331149): the per-OS smokes' delete of the shared `.msi`
+  off OS matrix, 262 ms, after windows-10's smoke had passed. The same delete passed 15 min later. Each Windows
+  matrix host takes such a leftover off before its own upload, so it costs the one test whose undo failed, which
+  passes on its retry and reads as flaky: the first attempt's error is the finding.
 
 ## Known-legitimate noise (don't over-report)
 
