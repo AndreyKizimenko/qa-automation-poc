@@ -324,9 +324,12 @@ Each of these looked like something else at first.
   around the call's time. A 1213 deadlock or 1451 foreign key on a valid call is Fleet's. A cleanup undo that hits
   it names the reason and the uuid on its one job-log line (`failureSummary`); the step's error in the HTML report
   has Fleet's whole answer. Seen 2026-11-28 (nightly 46141331149): the per-OS smokes' delete of the shared `.msi`
-  off OS matrix, 262 ms, after windows-10's smoke had passed. The same delete passed 15 min later. Each Windows
-  matrix host takes such a leftover off before its own upload, so it costs the one test whose undo failed, which
-  passes on its retry and reads as flaky: the first attempt's error is the finding.
+  off OS matrix, 262 ms, after windows-10's smoke had passed. The same delete passed 15 min later. It was a
+  deadlock between the package delete and another host's install starting: fleetdm/fleet#60117 (filed 2026-11-29,
+  open), about 1 delete in 30 while other hosts install. A refused package delete in a cleanup → that issue, one
+  row, and count the sighting there. Each Windows matrix host takes such a leftover off before its own upload, so
+  it costs the one test whose undo failed, which passes on its retry and reads as flaky: the first attempt's error
+  is the finding.
 
 ## Known-legitimate noise (don't over-report)
 
