@@ -197,11 +197,9 @@ export async function deleteSoftwareTitle(
       params: { fleet_id: String(fleetId) },
     },
   );
-  const status = res.status();
-  if (status === 404 || status === 204 || status === 200) return;
-  throw new Error(
-    `Failed to delete software title ${titleId} for fleet ${fleetId}: HTTP ${status} — ${await res.text()}`,
-  );
+  // A title already gone is done.
+  if (res.status() === 404) return;
+  await expectOk(res, `Failed to delete software title ${titleId} for fleet ${fleetId}`);
 }
 
 /** No-op when no matching title exists. */
