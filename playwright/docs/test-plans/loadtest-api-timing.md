@@ -19,6 +19,22 @@ Implemented the same day as the `loadtest-api` Playwright project:
   source of truth — §6 below is the original proposal, and the end of §6 lists where they differ.
 - `npm run test:loadtest:api` runs every family; `-g <family>` one of them; `API_PRIORITY=P0` the
   known-bad subset; `API_SAMPLES=20` for tighter medians; `API_SHAPE=<id substring>` one shape.
+- Shapes marked `heavy` are left out unless `API_HEAVY=1`: the `os_versions` lists without
+  `max_vulnerabilities` whose page can hold Linux rows (no platform, `platform=linux`, the sorts,
+  `page=1`, `per_page=100`, the dashboard OS card). At 10k hosts each one took a Fleet task from
+  ~250 MB to 1.5–3.4 GB for about a minute, and a few a minute OOM-killed 4 GB tasks
+  (fleetdm/fleet#54584). With `API_HEAVY=1` a last `heavy` test samples them one at a time, 60 s
+  apart (`-g heavy` for only those); their ids and families are unchanged.
+- Fleet 5 removed some 4.x routes and parameters (410 / 422). When the server's `version` is 5 or later,
+  a shape whose request changed sends its `fleet5` variant under the same id, so history compares the
+  same feature across the upgrade: the fleet policy routes become `policies?fleet_id=` (the automation
+  filters are `script`, `configuration_profile`, `webhook_or_ticket`, and patch is `type=patch`),
+  `hosts/identifier/{serial}` becomes `hosts/{serial}`, the legacy `software` list `software/versions`,
+  and `macos_settings`, `bootstrap_package`, `order_key=team_name` and the `team_name` export column become
+  `apple_settings`, `macos_bootstrap_package` and `fleet_name`. Shapes with no Fleet 5 equivalent are
+  skipped with the reason: `policies.fleet.inherited_page`, `reports.schedule`, `reports.packs`,
+  `controls.filevault.summary`, `controls.integrations.abm`, `controls.integrations.mdm_apple`. Run against
+  a Fleet 5 checkout, the audit script checks the variants.
 - Severity: a median over 5 s while every sample answers is `slow` (flagged, never a failure; sampling
   is capped at 3 min per shape and 90 s per request); never answering is `broken`, a mix is `error`, and
   either fails the family; an `optional` shape that answers 4xx on every sample is `unavailable` (the
@@ -513,7 +529,9 @@ Proposed rows with no shape (trimmed when the matrix was built):
   iOS / Android label, the H2 sort only on All Hosts and `status=online` only on All Hosts and the
   dynamic label; H15 has no `macos_settings_disk_encryption`; H16 has no `munki_issue_id`.
 - Host details: no D2 last page, no D3 `order_key=created_at`, no D5 `common_name` certificate sort,
-  no D6 `commands/results`.
+  no D6 `commands/results`. D6 `command_status` is only sent for macOS, iOS, iPadOS and Android hosts
+  (any other platform is a 400 by design): never for `$HOST_WIN`, and for `$HOST_FIRST` /
+  `$HOST_ISSUES` only when the resolver finds one of those platforms (skipped otherwise).
 - Software: S3 pages the `name` sort only at page 1000; no S7 `hash_sha256` / `package_name` lookups;
   no S15 `fleet_maintained_apps/{id}`.
 - Vulnerabilities: V3 crosses `exploit=true` only with `cvss_score desc`; no V4 `query=1171`; no V5
