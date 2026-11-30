@@ -63,14 +63,13 @@ for (const scope of SCOPES) {
       await expect(policyDetails.runButton).toBeVisible();
       await expect(policyDetails.editButton).toBeVisible();
 
-      // Click "Policies" in the navbar, then load the list afresh: the navbar
-      // lands on a list React Query serves from its cache for 5 s after the
-      // last fetch (`staleTime: 5000` in ManagePoliciesPage) and never
-      // refetches on its own, so a list fetched empty just before the create —
-      // the run starts with no global policies — stays "No policies apply to
-      // all fleets", with the search box disabled, until a full page load.
-      // TODO(fleetdm/fleet#55251): once the list shows a scope's first policy
-      // without a reload, search the list the navbar lands on instead.
+      // Click "Policies" in the navbar, then load the list afresh. Within 5 s
+      // of the All fleets list's last fetch the navbar shows React Query's
+      // cached copy (`staleTime: 5000` in ManagePoliciesPage), and the test
+      // gets back that fast, so the copy lacks the new policy. No person
+      // creates a policy in 5 s: this is the test's speed, not a Fleet bug
+      // (fleetdm/fleet#55251, closed as not planned). Workstations' list would
+      // refetch on its own; the load stays for both scopes so there's one path.
       // Re-select the scope (the page preserves the last-used team filter) and
       // search by name (the list is paginated; new policies may not be on page 1).
       await policyDetails.navbar.goToPolicies();
