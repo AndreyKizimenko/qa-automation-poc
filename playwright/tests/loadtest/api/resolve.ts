@@ -10,7 +10,7 @@
  * platform filter, labels through `labels/summary`, titles with the default
  * sort — so resolution stays under a minute even on a struggling build.
  */
-import { fetchJson, type Resolved } from '@helpers/perf-api';
+import { fetchJson, fleetMajor, type Resolved } from '@helpers/perf-api';
 
 export interface Resolution {
   version: string;
@@ -55,6 +55,10 @@ export async function resolveIds(fleetId: number): Promise<Resolution> {
 
   const version = (await fetchJson<{ version: string }>('version')).version;
   const fleet = `fleet_id=${fleetId}`;
+  // Fleet 5 serves a fleet's policies from /policies (the fleets/{id}/policies routes answer 410).
+  const fleet5 = (fleetMajor(version) ?? 0) >= 5;
+  const fleetPoliciesCount = fleet5 ? `policies/count?${fleet}` : `fleets/${fleetId}/policies/count`;
+  const fleetPolicyFirst = fleet5 ? `policies?${fleet}&per_page=1` : `fleets/${fleetId}/policies?per_page=1`;
 
   // MDM-dependent endpoints answer 400 "MDM features aren't turned on" when no
   // MDM is configured; shapes that need `MDM` / `APPLE_MDM` skip instead.
@@ -76,7 +80,7 @@ export async function resolveIds(fleetId: number): Promise<Resolution> {
   await count('vulnerabilities', async () => (await fetchJson<{ count: number }>(`vulnerabilities?${fleet}&per_page=1`)).count);
   await count('os_versions_darwin', async () => (await fetchJson<{ count: number }>(`os_versions?${fleet}&platform=darwin&per_page=1`)).count);
   await count('labels', async () => (await fetchJson<{ labels: LabelSummaryRow[] }>('labels/summary')).labels.length);
-  await count('policies_fleet', async () => (await fetchJson<{ count: number }>(`fleets/${fleetId}/policies/count`)).count);
+  await count('policies_fleet', async () => (await fetchJson<{ count: number }>(fleetPoliciesCount)).count);
   await count('policies_global', async () => (await fetchJson<{ count: number }>('policies/count')).count);
   await count('reports_fleet', async () => (await fetchJson<{ count: number }>(`reports?${fleet}&per_page=1`)).count);
   await count('reports_global', async () => (await fetchJson<{ count: number }>('reports?per_page=1')).count);
@@ -153,10 +157,11 @@ export async function resolveIds(fleetId: number): Promise<Resolution> {
     const { vulnerabilities } = await fetchJson<{ vulnerabilities: Array<{ cve: string }> }>(`vulnerabilities?${fleet}&per_page=1&order_key=hosts_count&order_direction=asc`, 90_000);
     return { CVE_RARE: vulnerabilities[0]?.cve };
   });
+  // Fleet 5 renamed the row's name_only / version to os_name / os_version.
   await attempt(['OSV_ID', 'OS_NAME', 'OS_VERSION'], async () => {
-    const { os_versions } = await fetchJson<{ os_versions: Array<{ os_version_id: number; name_only: string; version: string }> }>(`os_versions?${fleet}&platform=darwin&per_page=1`);
+    const { os_versions } = await fetchJson<{ os_versions: Array<{ os_version_id: number; os_name?: string; os_version?: string; name_only?: string; version?: string }> }>(`os_versions?${fleet}&platform=darwin&per_page=1`);
     const o = os_versions[0];
-    return o ? { OSV_ID: o.os_version_id, OS_NAME: o.name_only, OS_VERSION: o.version } : {};
+    return o ? { OSV_ID: o.os_version_id, OS_NAME: o.os_name ?? o.name_only, OS_VERSION: o.os_version ?? o.version } : {};
   });
 
   // ── Policies, reports, controls, admin ──────────────────────────────────────
@@ -165,7 +170,7 @@ export async function resolveIds(fleetId: number): Promise<Resolution> {
     return { POLICY_G: policies?.[0]?.id };
   });
   await attempt(['POLICY_T'], async () => {
-    const { policies } = await fetchJson<{ policies: IdRow[] | null }>(`fleets/${fleetId}/policies?per_page=1`);
+    const { policies } = await fetchJson<{ policies: IdRow[] | null }>(fleetPolicyFirst);
     return { POLICY_T: policies?.[0]?.id };
   });
   await attempt(['REPORT_G'], async () => {

@@ -14,10 +14,15 @@
  * Paths are relative to `/api/latest/fleet`; `scope: 'both'` (the default)
  * emits a `fleet_id` variant and a no-`fleet_id` variant, since the two
  * aggregate differently in `software_host_counts` / `vulnerability_host_counts`.
+ *
+ * `fleet5` is what a shape sends to Fleet 5 and later, where its 4.x route or
+ * parameters were removed (server/service/handler_removed_paths.go and
+ * pkg/removednames in fleetdm/fleet); the id stays, so history compares the
+ * same feature across the upgrade.
  */
 import type { Params, Priority, Shape, ShapeScope } from '@helpers/perf-api';
 
-type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples' | 'heavy'>>;
+type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples' | 'heavy' | 'fleet5'>>;
 
 function family(name: string) {
   return (id: string, label: string, path: string, params: Params = {}, opts: Opts = {}): Shape => ({
@@ -34,6 +39,7 @@ function family(name: string) {
     optional: opts.optional,
     samples: opts.samples,
     heavy: opts.heavy,
+    fleet5: opts.fleet5,
   });
 }
 
@@ -65,7 +71,8 @@ for (const key of [
   'gigs_disk_space_available', 'percent_disk_space_available', 'gigs_total_disk_space', 'uuid', 'id',
   'label_updated_at', 'policy_updated_at',
 ]) {
-  HOSTS.push(H(`sort.${key}.desc`, `hosts order ${key} desc`, 'hosts', { ...hostsBase, order_key: key, order_direction: 'desc' }, { scope: 'fleet', issue: 'fleetdm/fleet#44388' }));
+  const fleet5 = key === 'team_name' ? { params: { ...hostsBase, order_key: 'fleet_name', order_direction: 'desc' } } : undefined;
+  HOSTS.push(H(`sort.${key}.desc`, `hosts order ${key} desc`, 'hosts', { ...hostsBase, order_key: key, order_direction: 'desc' }, { scope: 'fleet', issue: 'fleetdm/fleet#44388', fleet5 }));
 }
 
 // Offset pagination with the UI default sort.
@@ -143,13 +150,13 @@ HOSTS.push(H('mdm_name.fleet', 'hosts mdm_name=Fleet', 'hosts', { ...hostsBase, 
 HOSTS.push(H('connected_to_fleet', 'hosts connected_to_fleet=true', 'hosts', { ...hostsBase, connected_to_fleet: true }, { scope: 'fleet', countTwin: true }));
 for (const st of ['verified', 'verifying', 'pending', 'failed']) {
   HOSTS.push(H(`os_settings.${st}`, `hosts os_settings=${st}`, 'hosts', { ...hostsBase, os_settings: st }, { priority: 'P0', scope: 'fleet', countTwin: true, issue: 'fleetdm/fleet#48996' }));
-  HOSTS.push(H(`macos_settings.${st}`, `hosts macos_settings=${st}`, 'hosts', { ...hostsBase, macos_settings: st }, { scope: 'fleet', countTwin: true }));
+  HOSTS.push(H(`macos_settings.${st}`, `hosts macos_settings=${st}`, 'hosts', { ...hostsBase, macos_settings: st }, { scope: 'fleet', countTwin: true, fleet5: { params: { ...hostsBase, apple_settings: st } } }));
 }
 for (const st of ['verified', 'enforcing', 'action_required', 'failed']) {
   HOSTS.push(H(`os_settings_disk_encryption.${st}`, `hosts os_settings_disk_encryption=${st}`, 'hosts', { ...hostsBase, os_settings_disk_encryption: st }, { scope: 'fleet', countTwin: true }));
 }
 for (const st of ['installed', 'pending', 'failed']) {
-  HOSTS.push(H(`bootstrap_package.${st}`, `hosts bootstrap_package=${st}`, 'hosts', { ...hostsBase, bootstrap_package: st }, { scope: 'fleet', countTwin: true }));
+  HOSTS.push(H(`bootstrap_package.${st}`, `hosts bootstrap_package=${st}`, 'hosts', { ...hostsBase, bootstrap_package: st }, { scope: 'fleet', countTwin: true, fleet5: { params: { ...hostsBase, macos_bootstrap_package: st } } }));
 }
 for (const st of ['verified', 'pending', 'failed']) {
   HOSTS.push(H(`profile_status.${st}`, `hosts profile_uuid + profile_status=${st}`, 'hosts', { ...hostsBase, profile_uuid: '{PROFILE_UUID}', profile_status: st }, { scope: 'fleet', countTwin: true }));
@@ -208,8 +215,10 @@ for (const [name, id, uuid, serial, base] of hostTargets) {
     DETAILS.push(D(`${name}.${sid}`, `${label} (${name} host)`, path, params, { ...g, priority: base, ...opts }));
   const sw = `hosts/{${id}}/software`;
   d('host', 'hosts/{id}', `hosts/{${id}}`);
-  d('identifier', 'hosts/identifier/{serial}', `hosts/identifier/{${serial}}`);
-  d('identifier.exclude_software', 'hosts/identifier/{serial} exclude_software', `hosts/identifier/{${serial}}`, { exclude_software: true }, { priority: 'P1' });
+  // Fleet 5 looks a host up by identifier on hosts/{id}.
+  const byIdentifier = { fleet5: { path: `hosts/{${serial}}` } };
+  d('identifier', 'hosts/identifier/{serial}', `hosts/identifier/{${serial}}`, {}, byIdentifier);
+  d('identifier.exclude_software', 'hosts/identifier/{serial} exclude_software', `hosts/identifier/{${serial}}`, { exclude_software: true }, { priority: 'P1', ...byIdentifier });
   d('software', 'host software', sw, { per_page: 20 }, { issue: 'fleetdm/fleet#51896' });
   d('software.name_desc', 'host software order name desc', sw, { per_page: 20, order_key: 'name', order_direction: 'desc' }, { priority: 'P1' });
   d('software.per_page_100', 'host software per_page 100', sw, { per_page: 100 }, { priority: 'P1' });
@@ -319,10 +328,12 @@ SOFTWARE.push(S('versions.no_per_page', 'versions without per_page', versions, {
 SOFTWARE.push(S('version.detail', 'software/versions/{id}', 'software/versions/{VERSION_TOP}', {}, {}));
 // The dashboard's top-software card sends exactly this — and no
 // `without_vulnerability_details`, so it pays for CVE details its three
-// columns never show.
-SOFTWARE.push(S('legacy.software', 'software (legacy list, dashboard card, details on)', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc' }, { priority: 'P0' }));
-SOFTWARE.push(S('legacy.software.no_details', 'software (legacy list) details off', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc', without_vulnerability_details: true }, { priority: 'P0' }));
-SOFTWARE.push(S('legacy.software.vulnerable', 'software (legacy list) vulnerable', 'software', { ...pg, vulnerable: true }, { priority: 'P2', scope: 'fleet' }));
+// columns never show. Fleet 5 removed the legacy list; the card sends the
+// same parameters to software/versions.
+const onVersions = { fleet5: { path: versions } };
+SOFTWARE.push(S('legacy.software', 'software (legacy list, dashboard card, details on)', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc' }, { priority: 'P0', ...onVersions }));
+SOFTWARE.push(S('legacy.software.no_details', 'software (legacy list) details off', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc', without_vulnerability_details: true }, { priority: 'P0', ...onVersions }));
+SOFTWARE.push(S('legacy.software.vulnerable', 'software (legacy list) vulnerable', 'software', { ...pg, vulnerable: true }, { priority: 'P2', scope: 'fleet', ...onVersions }));
 
 SOFTWARE.push(S('fma', 'fleet_maintained_apps (Add software catalog)', 'software/fleet_maintained_apps', {}, { priority: 'P0', scope: 'fleet' }));
 for (const p of ['darwin', 'windows']) {
@@ -388,28 +399,44 @@ OS.push(O('detail', 'os_versions/{id}', 'os_versions/{OSV_ID}', {}, {}));
 const P = family('policies');
 const POLICIES: Shape[] = [];
 const fp = 'fleets/{FLEET}/policies';
+// Fleet 5 serves every scope's policies from /policies, the fleet picked by fleet_id.
+const onPolicies = { fleet5: { path: 'policies' } };
 POLICIES.push(P('global', 'policies (global)', 'policies', pg, { priority: 'P0', scope: 'global' }));
 POLICIES.push(P('global.count', 'policies/count', 'policies/count', {}, { priority: 'P0', scope: 'global' }));
-POLICIES.push(P('fleet', 'fleets/{id}/policies', fp, pg, { priority: 'P0', scope: 'fleet', needs: ['POLICY_T'] }));
-POLICIES.push(P('fleet.count', 'fleets/{id}/policies/count', `${fp}/count`, {}, { priority: 'P0', scope: 'fleet' }));
-POLICIES.push(P('fleet.merge_inherited', 'fleets/{id}/policies merge_inherited', fp, { ...pg, merge_inherited: true }, { scope: 'fleet', needs: ['POLICY_T'] }));
-POLICIES.push(P('fleet.inherited_page', 'fleets/{id}/policies inherited_page', fp, { ...pg, inherited_page: 1, inherited_per_page: 20 }, { scope: 'fleet', needs: ['POLICY_T'] }));
-for (const t of ['software', 'patch', 'scripts', 'calendar', 'conditional_access', 'profiles', 'other']) {
-  POLICIES.push(P(`fleet.automation_type.${t}`, `fleets/{id}/policies automation_type=${t}`, fp, { ...pg, automation_type: t }, { scope: 'fleet', needs: ['POLICY_T'] }));
+POLICIES.push(P('fleet', 'fleets/{id}/policies', fp, pg, { priority: 'P0', scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
+POLICIES.push(P('fleet.count', 'fleets/{id}/policies/count', `${fp}/count`, {}, { priority: 'P0', scope: 'fleet', fleet5: { path: 'policies/count' } }));
+POLICIES.push(P('fleet.merge_inherited', 'fleets/{id}/policies merge_inherited', fp, { ...pg, merge_inherited: true }, { scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
+POLICIES.push(P('fleet.inherited_page', 'fleets/{id}/policies inherited_page', fp, { ...pg, inherited_page: 1, inherited_per_page: 20 }, {
+  scope: 'fleet', needs: ['POLICY_T'],
+  fleet5: { unsupported: 'Fleet 5 has no separate inherited-policies page; inherited policies come merged in (policies.fleet.merge_inherited)' },
+}));
+// Fleet 5 renamed the automation filters and made patch a policy type.
+const automationTypes5: Record<string, Params> = {
+  software: { automation_type: 'software' },
+  patch: { type: 'patch' },
+  scripts: { automation_type: 'script' },
+  calendar: { automation_type: 'calendar' },
+  conditional_access: { automation_type: 'conditional_access' },
+  profiles: { automation_type: 'configuration_profile' },
+  other: { automation_type: 'webhook_or_ticket' },
+};
+for (const [t, filter5] of Object.entries(automationTypes5)) {
+  POLICIES.push(P(`fleet.automation_type.${t}`, `fleets/{id}/policies automation_type=${t}`, fp, { ...pg, automation_type: t }, { scope: 'fleet', needs: ['POLICY_T'], fleet5: { path: 'policies', params: { ...pg, ...filter5 } } }));
 }
-POLICIES.push(P('fleet.platform', 'fleets/{id}/policies platform=darwin', fp, { ...pg, platform: 'darwin' }, { scope: 'fleet', needs: ['POLICY_T'] }));
-POLICIES.push(P('fleet.query', 'fleets/{id}/policies query', fp, { ...pg, query: 'policy-1' }, { scope: 'fleet', needs: ['POLICY_T'] }));
+POLICIES.push(P('fleet.platform', 'fleets/{id}/policies platform=darwin', fp, { ...pg, platform: 'darwin' }, { scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
+POLICIES.push(P('fleet.query', 'fleets/{id}/policies query', fp, { ...pg, query: 'policy-1' }, { scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
 POLICIES.push(P('global.query', 'policies query', 'policies', { ...pg, query: 'policy' }, { scope: 'global' }));
 for (const key of ['name', 'failing_host_count', 'passing_host_count', 'updated_at']) {
   for (const dir of DIRS) {
     const p0 = key.endsWith('host_count');
-    POLICIES.push(P(`fleet.sort.${key}.${dir}`, `fleets/{id}/policies order ${key} ${dir}`, fp, { ...pg, order_key: key, order_direction: dir }, { priority: p0 ? 'P0' : 'P1', scope: 'fleet', needs: ['POLICY_T'], issue: 'fleetdm/fleet#44388' }));
+    POLICIES.push(P(`fleet.sort.${key}.${dir}`, `fleets/{id}/policies order ${key} ${dir}`, fp, { ...pg, order_key: key, order_direction: dir }, { priority: p0 ? 'P0' : 'P1', scope: 'fleet', needs: ['POLICY_T'], issue: 'fleetdm/fleet#44388', ...onPolicies }));
     POLICIES.push(P(`global.sort.${key}.${dir}`, `policies order ${key} ${dir}`, 'policies', { ...pg, order_key: key, order_direction: dir }, { priority: p0 ? 'P0' : 'P1', scope: 'global', issue: 'fleetdm/fleet#44388' }));
   }
 }
-POLICIES.push(P('fleet.page.10', 'fleets/{id}/policies page 10', fp, { ...pg, page: 10 }, { scope: 'fleet', needs: ['POLICY_T'] }));
+POLICIES.push(P('fleet.page.10', 'fleets/{id}/policies page 10', fp, { ...pg, page: 10 }, { scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
 POLICIES.push(P('global.detail', 'policies/{id}', 'policies/{POLICY_G}', {}, { scope: 'global' }));
-POLICIES.push(P('fleet.detail', 'fleets/{id}/policies/{id}', `${fp}/{POLICY_T}`, {}, { scope: 'fleet' }));
+// A policy's own route takes no fleet_id on Fleet 5.
+POLICIES.push(P('fleet.detail', 'fleets/{id}/policies/{id}', `${fp}/{POLICY_T}`, {}, { scope: 'fleet', fleet5: { path: 'policies/{POLICY_T}', scope: 'global' } }));
 POLICIES.push(P('automation_activities', 'policies/{id}/automation_activities', 'policies/{POLICY_G}/automation_activities', pg, { scope: 'global' }));
 for (const st of ['error', 'success']) {
   POLICIES.push(P(`automation_activities.${st}`, `policies/{id}/automation_activities status=${st}`, 'policies/{POLICY_G}/automation_activities', { ...pg, status: st }, { priority: 'P2', scope: 'global' }));
@@ -437,8 +464,8 @@ REPORTS.push(R('results', 'reports/{id}/report (rows)', 'reports/{REPORT_G}/repo
 REPORTS.push(R('results.paged', 'reports/{id}/report per_page 20 page 100', 'reports/{REPORT_G}/report', { per_page: 20, page: 100 }, { priority: 'P0', scope: 'fleet' }));
 REPORTS.push(R('results.query', 'reports/{id}/report query', 'reports/{REPORT_G}/report', { per_page: 20, query: 'a' }, { scope: 'fleet' }));
 REPORTS.push(R('spec', 'spec/reports', 'spec/reports', {}, { priority: 'P2', scope: 'global' }));
-REPORTS.push(R('schedule', 'schedule', 'schedule', {}, { priority: 'P2', scope: 'global' }));
-REPORTS.push(R('packs', 'packs', 'packs', {}, { priority: 'P2', scope: 'global' }));
+REPORTS.push(R('schedule', 'schedule', 'schedule', {}, { priority: 'P2', scope: 'global', fleet5: { unsupported: 'Fleet 5 removed the schedule endpoints; a report carries its own schedule (reports.list)' } }));
+REPORTS.push(R('packs', 'packs', 'packs', {}, { priority: 'P2', scope: 'global', fleet5: { unsupported: 'Fleet 5 removed packs' } }));
 
 // ── labels ───────────────────────────────────────────────────────────────────
 
@@ -478,7 +505,10 @@ CONTROLS.push(C('profiles.per_page_1000', 'configuration_profiles per_page 1000'
 CONTROLS.push(C('profiles.page_5', 'configuration_profiles page 5', profiles, { ...pg, page: 5 }, { ...mdm, scope: 'fleet' }));
 CONTROLS.push(C('profiles.summary', 'configuration_profiles/summary (OS settings page)', 'configuration_profiles/summary', {}, { priority: 'P0', scope: 'fleet', issue: 'fleetdm/fleet#42565' }));
 CONTROLS.push(C('disk_encryption', 'disk_encryption summary', 'disk_encryption', {}, { priority: 'P0', scope: 'fleet' }));
-CONTROLS.push(C('filevault.summary', 'mdm/apple/filevault/summary (Apple MDM)', 'mdm/apple/filevault/summary', {}, { ...appleMdm, priority: 'P0', scope: 'fleet' }));
+CONTROLS.push(C('filevault.summary', 'mdm/apple/filevault/summary (Apple MDM)', 'mdm/apple/filevault/summary', {}, {
+  ...appleMdm, priority: 'P0', scope: 'fleet',
+  fleet5: { unsupported: 'Fleet 5 removed it; the disk encryption summary is controls.disk_encryption' },
+}));
 CONTROLS.push(C('bootstrap.summary', 'bootstrap/summary (Apple MDM)', 'bootstrap/summary', {}, { ...appleMdm, priority: 'P0', scope: 'fleet' }));
 CONTROLS.push(C('profile.detail', 'configuration_profiles/{uuid}', 'configuration_profiles/{PROFILE_UUID}', {}, { ...mdm, scope: 'global' }));
 CONTROLS.push(C('profile.status', 'configuration_profiles/{uuid}/status', 'configuration_profiles/{PROFILE_UUID}/status', {}, { ...mdm, scope: 'global' }));
@@ -505,8 +535,13 @@ CONTROLS.push(C('certificate_authorities', 'certificate_authorities', 'certifica
 CONTROLS.push(C('enrollment_profiles.automatic', 'enrollment_profiles/automatic', 'enrollment_profiles/automatic', {}, { ...appleMdm, priority: 'P2', scope: 'fleet', optional: true }));
 CONTROLS.push(C('bootstrap.metadata', 'bootstrap/{fleet}/metadata', 'bootstrap/{FLEET}/metadata', {}, { ...appleMdm, priority: 'P2', scope: 'global', optional: true }));
 CONTROLS.push(C('eula.metadata', 'setup_experience/eula/metadata', 'setup_experience/eula/metadata', {}, { ...appleMdm, priority: 'P2', scope: 'global', optional: true }));
+const removedIntegrations5: Record<string, string> = {
+  abm: 'Fleet 5 removed GET /abm; AB tokens are controls.integrations.ab_tokens',
+  'mdm/apple': 'Fleet 5 removed GET /mdm/apple; APNs is controls.integrations.apns',
+};
 for (const p of ['apns', 'abm', 'ab_tokens', 'vpp_tokens', 'mdm/apple', 'scim/details', 'microsoft_graph_credentials']) {
-  CONTROLS.push(C(`integrations.${p.replace('/', '_')}`, p, p, {}, { priority: 'P2', scope: 'global', optional: true }));
+  const unsupported = removedIntegrations5[p];
+  CONTROLS.push(C(`integrations.${p.replace('/', '_')}`, p, p, {}, { priority: 'P2', scope: 'global', optional: true, fleet5: unsupported ? { unsupported } : undefined }));
 }
 
 // ── dashboard (what /dashboard loads at once; the max is the page's cost) ────
@@ -521,7 +556,7 @@ const DASHBOARD: Shape[] = [
   B('summary.mdm', 'hosts/summary/mdm', 'hosts/summary/mdm', {}, { priority: 'P0' }),
   B('macadmins', 'macadmins', 'macadmins', {}, { priority: 'P0' }),
   B('os_versions', 'os_versions (OS card)', 'os_versions', {}, { ...heavy, priority: 'P0' }),
-  B('software', 'software top-8 card', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc' }, { priority: 'P0' }),
+  B('software', 'software top-8 card', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc' }, { priority: 'P0', fleet5: { path: versions } }),
   B('activities', 'activities (All-fleets view)', 'activities', { per_page: 8, order_key: 'created_at', order_direction: 'desc' }, { priority: 'P0', scope: 'global' }),
 ];
 
@@ -579,11 +614,14 @@ const uiList: Params = { page: 0, per_page: 50 };
 const uiHosts: Params = { ...uiList, device_mapping: true, order_key: 'display_name', order_direction: 'asc' };
 const uiTitles: Params = { ...uiList, order_direction: 'desc', order_key: 'hosts_count', vulnerable: false, exploit: false };
 const uiVersions: Params = { ...uiTitles, without_vulnerability_details: true };
+// Fleet 5 calls the Fleet column fleet_name.
+const exportColumns = (fleetColumn: string) =>
+  `display_name,${fleetColumn},os_version,detail_updated_at,gigs_disk_space_available,status,orbit_version,osquery_version,last_restarted_at`;
 const UI: Shape[] = [
   U('hosts.list', 'Hosts list, default view', 'hosts', uiHosts, { ...uiFleet, countTwin: true, issue: 'fleetdm/fleet#47722' }),
   U('hosts.page_1000', 'Hosts list, page 1000', 'hosts', { ...uiHosts, page: 1000 }, uiFleet),
   U('hosts.search', 'Hosts list, search', 'hosts', { ...uiHosts, query: 'chrome' }, { ...uiFleet, countTwin: true }),
-  U('hosts.export_csv', 'Hosts › Export hosts', 'hosts/report', { order_key: 'display_name', order_direction: 'asc', columns: 'display_name,team_name,os_version,detail_updated_at,gigs_disk_space_available,status,orbit_version,osquery_version,last_restarted_at', format: 'csv' }, { ...uiFleet, samples: 3 }),
+  U('hosts.export_csv', 'Hosts › Export hosts', 'hosts/report', { order_key: 'display_name', order_direction: 'asc', columns: exportColumns('team_name'), format: 'csv' }, { ...uiFleet, samples: 3, fleet5: { params: { order_key: 'display_name', order_direction: 'asc', columns: exportColumns('fleet_name'), format: 'csv' } } }),
   U('titles.inventory', 'Software › Inventory, default', 'software/titles', uiTitles, uiFleet),
   U('titles.vulnerable', 'Software › Inventory › Vulnerable', 'software/titles', { ...uiTitles, vulnerable: true }, { ...uiFleet, issue: 'fleetdm/fleet#51954' }),
   U('titles.vulnerable_exploited', 'Software › Inventory › Vulnerable + Exploited', 'software/titles', { ...uiTitles, vulnerable: true, exploit: true }, { ...uiFleet, issue: 'fleetdm/fleet#35799' }),
@@ -602,13 +640,13 @@ const UI: Shape[] = [
   U('os.page', 'Software › OS, default', 'os_versions', { ...uiList, order_key: 'hosts_count', order_direction: 'desc', max_vulnerabilities: 3 }, uiFleet),
   U('os.page_linux', 'Software › OS › Linux', 'os_versions', { ...uiList, platform: 'linux', order_key: 'hosts_count', order_direction: 'desc', max_vulnerabilities: 3 }, uiFleet),
   U('dashboard.os_card_linux', 'Dashboard › Linux, OS card', 'os_versions', { platform: 'linux', max_vulnerabilities: 0 }, uiFleet),
-  U('dashboard.software_card', 'Dashboard, software card', 'software', { page: 0, per_page: 8, order_key: 'hosts_count', order_direction: 'desc', vulnerable: false }, uiFleet),
+  U('dashboard.software_card', 'Dashboard, software card', 'software', { page: 0, per_page: 8, order_key: 'hosts_count', order_direction: 'desc', vulnerable: false }, { ...uiFleet, fleet5: { path: versions } }),
   U('dashboard.host_summary', 'Dashboard, host summary', 'host_summary', { low_disk_space: 32 }, uiFleet),
   U('dashboard.uptime_chart', 'Dashboard, uptime chart', 'charts/uptime', { days: 31, tz_offset: 300 }, { ...uiFleet, priority: 'P1' }),
   U('fma.tab', 'Software › Add software › Fleet-maintained', 'software/fleet_maintained_apps', { page: 0, per_page: 100, order_direction: 'asc', order_key: 'name' }, uiFleet),
   U('setup_experience.macos', 'Controls › Setup experience › Install software (macOS)', 'setup_experience/software', { platform: 'macos', per_page: 3000 }, uiFleet),
   U('labels.page', 'Labels page', 'labels', { include_host_counts: false }, { scope: 'global', priority: 'P0' }),
-  U('policies.fleet', 'Policies, fleet page', 'fleets/{FLEET}/policies', { page: 0, per_page: 20, order_key: 'name', order_direction: 'asc', merge_inherited: true }, { ...uiFleet, needs: ['POLICY_T'] }),
+  U('policies.fleet', 'Policies, fleet page', 'fleets/{FLEET}/policies', { page: 0, per_page: 20, order_key: 'name', order_direction: 'asc', merge_inherited: true }, { ...uiFleet, needs: ['POLICY_T'], ...onPolicies }),
   U('reports.fleet', 'Reports, fleet page', 'reports', { page: 0, per_page: 20, order_direction: 'asc', order_key: 'name', merge_inherited: true }, uiFleet),
 ];
 

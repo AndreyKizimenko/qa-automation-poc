@@ -15,7 +15,8 @@
  * - `unavailable` an `optional` shape answered 4xx on every sample (the feature
  *                 is off on this instance, e.g. Apple MDM summaries with MDM off)
  * - `skipped`     a placeholder it needs could not be resolved (no policies in
- *                 the fleet, no batch run, …) — reported, never a fast empty number
+ *                 the fleet, no batch run, …) or the server's version has no
+ *                 such request — reported, never a fast empty number
  *
  * Only `error` and `broken` fail the family's test. Fleet's generic
  * "The request could not be processed." 422 is a MySQL error in disguise
@@ -63,6 +64,16 @@ export interface Shape {
   samples?: number;
   /** Absent from a run unless `API_HEAVY=1`; then sampled last, in a test of their own, with a pause between requests. */
   heavy?: boolean;
+  /** What the shape sends to Fleet 5 and later, where its 4.x route or parameters answer 410 / 422. Same id, same feature. */
+  fleet5?: Fleet5Variant;
+}
+
+export interface Fleet5Variant {
+  path?: string;
+  params?: Params;
+  scope?: ShapeScope;
+  /** Fleet 5 has no equivalent: the shape is skipped with this reason. */
+  unsupported?: string;
 }
 
 export interface Sample {
@@ -211,22 +222,38 @@ export function buildUrl(pathTemplate: string, params: Params, resolved: Resolve
   return { url: apiLatestUrl(p.out) + (query ? `?${query}` : ''), missing };
 }
 
+/** The major version in a Fleet version string (`4.96.0`, `5.0.0-rc.2611261116`); undefined when it has none. */
+export function fleetMajor(version: string): number | undefined {
+  const m = /(\d+)\.\d+\.\d+/.exec(version);
+  return m ? Number(m[1]) : undefined;
+}
+
+type VersionedShape = Shape & Pick<Fleet5Variant, 'unsupported'>;
+
+/** The shape as a server of `version` takes it: Fleet 5 and later get its `fleet5` variant. */
+export function shapeForVersion(shape: Shape, version: string): VersionedShape {
+  if (!shape.fleet5 || (fleetMajor(version) ?? 0) < 5) return shape;
+  return { ...shape, ...shape.fleet5 };
+}
+
 /**
- * Turns the matrix into one `ShapeResult` per concrete request: scope
- * variants, `hosts/count` twins, placeholder substitution, and the config's
- * priority / scope / id filters. Shapes that cannot run are kept with a
- * `skipReason` so the report shows what was not measured and why.
+ * Turns the matrix into one `ShapeResult` per concrete request: the server
+ * version's variant, scope variants, `hosts/count` twins, placeholder
+ * substitution, and the config's priority / scope / id filters. Shapes that
+ * cannot run are kept with a `skipReason` so the report shows what was not
+ * measured and why.
  */
 export function expandShapes(
   shapes: Shape[],
   resolved: Resolved,
   missing: Record<string, string>,
   cfg: PerfApiConfig,
+  version: string,
 ): ShapeResult[] {
   const out: ShapeResult[] = [];
   const seen = new Set<string>();
 
-  const push = (shape: Shape, scope: RunScope, suffix: boolean, idOverride?: string, pathOverride?: string, paramsOverride?: Params) => {
+  const push = (shape: VersionedShape, scope: RunScope, suffix: boolean, idOverride?: string, pathOverride?: string, paramsOverride?: Params) => {
     const id = idOverride ?? shape.id;
     const key = suffix ? `${id}@${scope}` : id;
     if (seen.has(key)) throw new Error(`duplicate shape key ${key} — ids must be unique within the matrix`);
@@ -242,6 +269,7 @@ export function expandShapes(
     let skipReason: string | undefined;
     if (!cfg.priorities.includes(shape.priority)) skipReason = `priority ${shape.priority} not selected`;
     else if (cfg.shapeFilter && !id.includes(cfg.shapeFilter)) skipReason = `id does not match API_SHAPE=${cfg.shapeFilter}`;
+    else if (shape.unsupported) skipReason = shape.unsupported;
     else if (unresolved.length) skipReason = unresolved.map((n) => `${n}: ${missing[n] ?? 'unresolved'}`).join('; ');
 
     out.push({
@@ -264,13 +292,15 @@ export function expandShapes(
     });
   };
 
-  for (const shape of shapes) {
+  for (const base of shapes) {
+    const shape = shapeForVersion(base, version);
     const shapeScope = shape.scope ?? 'both';
     const scopes: RunScope[] =
       shapeScope === 'both'
         ? cfg.scope === 'both' ? ['fleet', 'global'] : [cfg.scope]
         : [shapeScope];
-    const suffix = shapeScope === 'both';
+    // From the 4.x shape, so a variant's scope can't change the keys history compares by.
+    const suffix = (base.scope ?? 'both') === 'both';
     for (const scope of scopes) {
       push(shape, scope, suffix);
       if (shape.countTwin) {

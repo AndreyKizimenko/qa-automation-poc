@@ -22,6 +22,10 @@
  * left out unless API_HEAVY=1; then a `heavy` test samples them after every
  * family, one at a time with HEAVY_GAP_MS between requests (`-g heavy` for
  * just those). They keep their own family and id in the results.
+ *
+ * Fleet 5 removed some 4.x routes and parameters (410 / 422). When `version`
+ * says 5 or later, a shape with a `fleet5` variant sends that instead, under
+ * the same id, or is skipped when Fleet 5 has no equivalent.
  */
 import { test, expect, type TestInfo } from '@playwright/test';
 import * as fs from 'fs';
@@ -32,6 +36,7 @@ import {
   annotate,
   configFromEnv,
   expandShapes,
+  fleetMajor,
   fmtMs,
   sampleFamily,
   type RunMeta,
@@ -84,6 +89,8 @@ test.beforeAll(async () => {
   };
 
   console.log(`\nAPI timing against ${meta.fleetUrl} (${meta.fleetVersion}), fleet ${fleetId}`);
+  const fleet5 = (fleetMajor(meta.fleetVersion) ?? 0) >= 5;
+  console.log(`routes: Fleet ${fleet5 ? '5' : '4'} (${SHAPES.filter((s) => s.fleet5).length} shapes have a Fleet 5 variant)`);
   console.log(`samples P0/P1/P2 = ${cfg.samplesByPriority.P0}/${cfg.samplesByPriority.P1}/${cfg.samplesByPriority.P2}, budget ${fmtMs(cfg.budgetMs)}, request cap ${fmtMs(cfg.timeoutMs)}, shape cap ${fmtMs(cfg.shapeBudgetMs)}, scope ${cfg.scope}, priorities ${cfg.priorities.join(',')}`);
   console.log(`counts: ${Object.entries(resolution.counts).map(([k, v]) => `${k}=${v ?? 'n/a'}`).join(' ')}`);
   const missing = Object.entries(resolution.missing);
@@ -95,7 +102,7 @@ test.beforeAll(async () => {
 });
 
 async function runFamily(name: string, shapes: Shape[], testInfo: TestInfo, gapMs = 0): Promise<void> {
-  const results = expandShapes(shapes, resolution.resolved, resolution.missing, cfg);
+  const results = expandShapes(shapes, resolution.resolved, resolution.missing, cfg, resolution.version);
   const runnable = results.filter((r) => !r.skipReason).length;
   console.log(`\n── ${name}: ${runnable} shapes to sample, ${results.length - runnable} skipped ──`);
 
