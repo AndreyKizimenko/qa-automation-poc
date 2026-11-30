@@ -88,7 +88,9 @@ API directly (`tests/loadtest/api/`): each request shape is sampled 2–10×
 medians go to `.perf-history-api/<timestamp>/summary.md`, and the console
 table compares them with the previous runs. Shapes whose data is missing
 (no policies in the fleet, no finished batch run) are reported as skipped
-rather than timed against an empty response.
+rather than timed against an empty response. The `os_versions` requests
+without `max_vulnerabilities` can OOM the instance (fleetdm/fleet#54584), so
+they only run with `API_HEAVY=1`: last, one at a time, a minute apart.
 
 ---
 

@@ -19,7 +19,7 @@ export interface Resolution {
   missing: Record<string, string>;
 }
 
-interface HostRow { id: number; hostname: string; uuid: string; hardware_serial: string; display_name?: string }
+interface HostRow { id: number; hostname: string; uuid: string; hardware_serial: string; platform: string; display_name?: string }
 interface LabelSummaryRow { id: number; name: string; label_type: string; label_membership_type?: string }
 interface IdRow { id: number }
 
@@ -87,17 +87,22 @@ export async function resolveIds(fleetId: number): Promise<Resolution> {
   await count('custom_variables', async () => (await fetchJson<{ count: number }>('custom_variables')).count);
 
   // ── Hosts ───────────────────────────────────────────────────────────────────
-  await attempt(['HOST_FIRST', 'HOST_NAME', 'HOST_UUID', 'HOST_SERIAL', 'HOST_PREFIX'], async () => {
+  // The commands list answers 400 to `command_status` for any other platform.
+  const cmdStatus = (h: HostRow) => (['darwin', 'ios', 'ipados', 'android'].includes(h.platform) ? 'on' : undefined);
+  await attempt(['HOST_FIRST', 'HOST_NAME', 'HOST_UUID', 'HOST_SERIAL', 'HOST_PREFIX', 'HOST_FIRST_CMD_STATUS'], async () => {
     const { hosts } = await fetchJson<{ hosts: HostRow[] }>(`hosts?${fleet}&per_page=1&order_key=display_name&order_direction=asc`);
     const h = hosts[0];
     if (!h) return {};
-    return { HOST_FIRST: h.id, HOST_NAME: h.hostname, HOST_UUID: h.uuid, HOST_SERIAL: h.hardware_serial, HOST_PREFIX: h.hostname.slice(0, 3) };
+    return { HOST_FIRST: h.id, HOST_NAME: h.hostname, HOST_UUID: h.uuid, HOST_SERIAL: h.hardware_serial, HOST_PREFIX: h.hostname.slice(0, 3), HOST_FIRST_CMD_STATUS: cmdStatus(h) };
   });
-  await attempt(['HOST_ISSUES', 'HOST_ISSUES_UUID', 'HOST_ISSUES_SERIAL'], async () => {
+  await attempt(['HOST_ISSUES', 'HOST_ISSUES_UUID', 'HOST_ISSUES_SERIAL', 'HOST_ISSUES_CMD_STATUS'], async () => {
     const { hosts } = await fetchJson<{ hosts: HostRow[] }>(`hosts?${fleet}&per_page=1&order_key=issues&order_direction=desc`, 90_000);
     const h = hosts[0];
-    return h ? { HOST_ISSUES: h.id, HOST_ISSUES_UUID: h.uuid, HOST_ISSUES_SERIAL: h.hardware_serial } : {};
+    return h ? { HOST_ISSUES: h.id, HOST_ISSUES_UUID: h.uuid, HOST_ISSUES_SERIAL: h.hardware_serial, HOST_ISSUES_CMD_STATUS: cmdStatus(h) } : {};
   });
+  for (const [k, host] of [['HOST_FIRST_CMD_STATUS', 'HOST_FIRST'], ['HOST_ISSUES_CMD_STATUS', 'HOST_ISSUES']]) {
+    if (missing[k] === 'not found' && resolved[host] !== undefined) missing[k] = 'host is not macOS, iOS, iPadOS or Android, so command_status is a 400';
+  }
 
   // ── Labels: built-ins by name from the summary; the custom dynamic / manual
   // ones from the full list (host counts off — with them on it is a 40 s call),

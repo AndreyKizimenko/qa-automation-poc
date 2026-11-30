@@ -61,6 +61,8 @@ export interface Shape {
   optional?: boolean;
   /** Override the per-priority sample count. */
   samples?: number;
+  /** Absent from a run unless `API_HEAVY=1`; then sampled last, in a test of their own, with a pause between requests. */
+  heavy?: boolean;
 }
 
 export interface Sample {
@@ -113,6 +115,8 @@ export interface PerfApiConfig {
   scope: ShapeScope;
   /** Substring filter on shape ids, for a focused run. */
   shapeFilter?: string;
+  /** Include the `heavy` shapes (`API_HEAVY=1`). */
+  heavy: boolean;
 }
 
 export type Resolved = Record<string, string | number | undefined>;
@@ -157,6 +161,8 @@ export function configFromEnv(): PerfApiConfig {
   }
   const scope = (process.env.API_SCOPE ?? 'both') as ShapeScope;
   if (!['fleet', 'global', 'both'].includes(scope)) throw new Error(`API_SCOPE must be fleet|global|both, got ${JSON.stringify(scope)}`);
+  const heavy = process.env.API_HEAVY || '0';
+  if (!['0', '1'].includes(heavy)) throw new Error(`API_HEAVY must be 0 or 1, got ${JSON.stringify(heavy)}`);
   return {
     samplesByPriority: {
       P0: all ?? envInt('API_SAMPLES_P0', DEFAULT_SAMPLES.P0),
@@ -169,6 +175,7 @@ export function configFromEnv(): PerfApiConfig {
     priorities,
     scope,
     shapeFilter: process.env.API_SHAPE || undefined,
+    heavy: heavy === '1',
   };
 }
 
@@ -356,18 +363,23 @@ function wantsMore(r: ShapeResult, cfg: PerfApiConfig): boolean {
  * visits the shapes in a fresh random order so a slow neighbour's cache
  * warming is spread across the family instead of landing on one row, and a
  * shape stops early once it has used its time cap — a 50 s endpoint gets
- * three samples, not ten.
+ * three samples, not ten. `gapMs` waits that long between requests; the wait
+ * does not count toward a shape's time cap.
  */
 export async function sampleFamily(
   results: ShapeResult[],
   cfg: PerfApiConfig,
   log: (line: string) => void = () => {},
+  gapMs = 0,
 ): Promise<void> {
   const runnable = results.filter((r) => !r.skipReason);
   const maxWanted = Math.max(0, ...runnable.map((r) => r.wanted));
+  let sent = 0;
   for (let pass = 0; pass < maxWanted; pass++) {
     for (const r of shuffle(runnable)) {
       if (!wantsMore(r, cfg)) continue;
+      if (gapMs > 0 && sent > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
+      sent++;
       const s = await sampleOnce(r.url, cfg.timeoutMs);
       r.samples.push(s);
       if (s.status >= 200 && s.status < 300) r.ok++;

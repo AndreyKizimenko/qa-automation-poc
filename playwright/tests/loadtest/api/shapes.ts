@@ -17,7 +17,7 @@
  */
 import type { Params, Priority, Shape, ShapeScope } from '@helpers/perf-api';
 
-type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples'>>;
+type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples' | 'heavy'>>;
 
 function family(name: string) {
   return (id: string, label: string, path: string, params: Params = {}, opts: Opts = {}): Shape => ({
@@ -33,6 +33,7 @@ function family(name: string) {
     countTwin: opts.countTwin,
     optional: opts.optional,
     samples: opts.samples,
+    heavy: opts.heavy,
   });
 }
 
@@ -237,8 +238,12 @@ for (const [name, id, uuid, serial, base] of hostTargets) {
   d('dep_assignment', 'host DEP assignment', `hosts/{${id}}/dep_assignment`, {}, { priority: 'P2', optional: true });
   const mdm = { needs: ['MDM'] };
   d('commands', 'commands for host', 'commands', { host_identifier: `{${uuid}}`, per_page: 10 }, { ...mdm, issue: 'fleetdm/fleet#44170' });
-  for (const st of ['ran', 'pending', 'failed']) {
-    d(`commands.${st}`, `commands for host status=${st}`, 'commands', { host_identifier: `{${uuid}}`, per_page: 10, command_status: st }, { ...mdm, priority: 'P1', issue: 'fleetdm/fleet#44170' });
+  // `command_status` is a 400 by design unless the host is macOS, iOS, iPadOS
+  // or Android; the other two targets can be any platform, so the resolver checks.
+  if (name !== 'windows') {
+    for (const st of ['ran', 'pending', 'failed']) {
+      d(`commands.${st}`, `commands for host status=${st}`, 'commands', { host_identifier: `{${uuid}}`, per_page: 10, command_status: st }, { needs: ['MDM', `${id}_CMD_STATUS`], priority: 'P1', issue: 'fleetdm/fleet#44170' });
+    }
   }
   d('commands.request_type', 'commands for host request_type=InstallProfile', 'commands', { host_identifier: `{${uuid}}`, per_page: 10, request_type: 'InstallProfile' }, { ...mdm, priority: 'P2' });
   d('commands.sorted', 'commands for host order updated_at desc', 'commands', { host_identifier: `{${uuid}}`, per_page: 10, order_key: 'updated_at', order_direction: 'desc' }, { ...mdm, priority: 'P1' });
@@ -360,15 +365,20 @@ VULNS.push(V('detail.rare', 'vulnerabilities/{cve} (fewest hosts)', 'vulnerabili
 
 const O = family('os-versions');
 const OS: Shape[] = [];
-OS.push(O('default', 'os_versions, no platform (Dashboard OS card, Software › OS, OS updates)', 'os_versions', pg, { priority: 'P0' }));
+// Without `max_vulnerabilities`, a page holding Linux rows loads every CVE of
+// every kernel on it: at 10k hosts each request took a Fleet task from
+// ~250 MB to 1.5–3.4 GB for about a minute, and a few a minute OOM-killed
+// 4 GB tasks (fleetdm/fleet#54584). Hence `heavy`; the dashboard OS card too.
+const heavy = { heavy: true, issue: 'fleetdm/fleet#54584' };
+OS.push(O('default', 'os_versions, no platform (Dashboard OS card, Software › OS, OS updates)', 'os_versions', pg, { ...heavy, priority: 'P0' }));
 for (const p of PLATFORMS) {
-  OS.push(O(`platform.${p}`, `os_versions platform=${p}`, 'os_versions', { ...pg, platform: p }, { priority: 'P0', scope: p === 'darwin' ? 'both' : 'fleet' }));
+  OS.push(O(`platform.${p}`, `os_versions platform=${p}`, 'os_versions', { ...pg, platform: p }, { priority: 'P0', scope: p === 'darwin' ? 'both' : 'fleet', ...(p === 'linux' ? heavy : {}) }));
 }
 for (const dir of DIRS) {
-  OS.push(O(`sort.hosts_count.${dir}`, `os_versions order hosts_count ${dir}`, 'os_versions', { ...pg, order_key: 'hosts_count', order_direction: dir }, { scope: 'fleet' }));
+  OS.push(O(`sort.hosts_count.${dir}`, `os_versions order hosts_count ${dir}`, 'os_versions', { ...pg, order_key: 'hosts_count', order_direction: dir }, { ...heavy, scope: 'fleet' }));
 }
-OS.push(O('page.1', 'os_versions page 1', 'os_versions', { ...pg, page: 1 }, { scope: 'fleet' }));
-OS.push(O('per_page.100', 'os_versions per_page 100', 'os_versions', { per_page: 100 }, { scope: 'fleet' }));
+OS.push(O('page.1', 'os_versions page 1', 'os_versions', { ...pg, page: 1 }, { ...heavy, scope: 'fleet' }));
+OS.push(O('per_page.100', 'os_versions per_page 100', 'os_versions', { per_page: 100 }, { ...heavy, scope: 'fleet' }));
 OS.push(O('max_vulnerabilities', 'os_versions max_vulnerabilities=5', 'os_versions', { ...pg, max_vulnerabilities: 5 }, { scope: 'fleet' }));
 OS.push(O('os_name_version', 'os_versions os_name + os_version', 'os_versions', { ...pg, os_name: '{OS_NAME}', os_version: '{OS_VERSION}' }, { scope: 'fleet' }));
 OS.push(O('detail', 'os_versions/{id}', 'os_versions/{OSV_ID}', {}, {}));
@@ -510,7 +520,7 @@ const DASHBOARD: Shape[] = [
   B('labels.summary', 'labels/summary', 'labels/summary', {}, { priority: 'P0', scope: 'global' }),
   B('summary.mdm', 'hosts/summary/mdm', 'hosts/summary/mdm', {}, { priority: 'P0' }),
   B('macadmins', 'macadmins', 'macadmins', {}, { priority: 'P0' }),
-  B('os_versions', 'os_versions (OS card)', 'os_versions', {}, { priority: 'P0' }),
+  B('os_versions', 'os_versions (OS card)', 'os_versions', {}, { ...heavy, priority: 'P0' }),
   B('software', 'software top-8 card', 'software', { per_page: 8, order_key: 'hosts_count', order_direction: 'desc' }, { priority: 'P0' }),
   B('activities', 'activities (All-fleets view)', 'activities', { per_page: 8, order_key: 'created_at', order_direction: 'desc' }, { priority: 'P0', scope: 'global' }),
 ];
