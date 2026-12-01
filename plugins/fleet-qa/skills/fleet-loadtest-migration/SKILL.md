@@ -41,8 +41,10 @@ All take `LT=fleet-<workspace>` (and `LT_CTX`) from the environment, like the fl
   the fleet family): options the new version refuses at start-up.
 
 ### 2. Before window (N-1)
-- Pick **one steady hour** with no QA activity, at least 30 min after any load change (enrollment, restart, a test
-  step), with vulnerability processing running (the default). Note the vuln run's phase.
+- Pick **a steady 35–60 min** with no QA activity, at least 30 min after any load change (a restart, a test step),
+  **at least 2 h after the hosts enrolled** (new hosts poll orbit and osquery config every 30 s for their first hour:
+  on 495to500mig a window 1–2 h after enrollment showed 3.5× the config requests of the same hosts later, which made
+  the new version look 70 % lighter), and with vulnerability processing running (the default). Note the vuln run's phase.
 - `tools/loadtest/metrics/collect-metrics.sh -w <workspace> -i 1h -e <end ISO> -c migration -n "before: <version>
   (<sha>), <what was running>"`
 - `scripts/endpoint-latency.sh <start> <end>` → keep the TSV; `lt-cron.sh cleanups_then_aggregation` and
@@ -78,8 +80,15 @@ All take `LT=fleet-<workspace>` (and `LT_CTX`) from the environment, like the fl
   anything else is a finding. Check the seeded objects against the expected table one by one.
 
 ### 7. After window (N)
-- **One steady hour**, same conditions as the before hour: no QA activity (hold the post-upgrade reruns), at least
-  30 min after rollout, after the first hourly cron, vulnerability processing running (note the phase).
+- **A steady stretch of 45–60 min**, same conditions as the before window: no QA activity (hold the post-upgrade
+  reruns), vulnerability processing running (note the phase), and **after the first synchronized wave**. The upgrade
+  restarts every task, so all hosts reconnect in the same minute: for the next hour they catch up (full detail and
+  software refreshes), and about an hour after rollout their hourly policy/detail runs land together (on 495to500mig:
+  `distributed/write` p50 1.8–2.0 s for ~5 min, then back to normal), repeating each hour until they drift apart.
+  Start the after window just after that first wave and end it before the next; report the wave on its own row
+  (duration, peak latency, errors). Match the before window's length (`collect-metrics.sh -i <same>`).
+- A freshly restarted vulnerability service starts a full run (heavier CVE inserts on the writer than a later run):
+  compare `software_cve` load in both windows (`lt-db.sh`) before blaming the release for writer commit time.
 - Same three collections as step 2 with `-n "after: …"`.
 
 ### 8. Compare and attribute
@@ -105,6 +114,10 @@ All take `LT=fleet-<workspace>` (and `LT_CTX`) from the environment, like the fl
   in the orphaned-CVE delete), a seeded object or leftover from QA work, or the reconnect wave can each move a metric
   more than the release does. Compare like with like or name the difference.
 - Fleet's logged `took` excludes authentication; a slower auth path shows only in client timing.
+- compare-metrics' top-SQL diff matches one digest at a time; a statement split over several digests (the
+  `host_seen_times` flush) can show ×5 on one digest and ×1.5 summed. Sum the digests (`lt-db.sh` / PI) before reporting.
+- A vuln-cron stall (the orphaned-CVE delete, once per run) inside a window dominates its p99; exclude that minute or
+  report it on its own.
 - `collect-metrics.sh` counts the hourly agent-notification resubscribe (#58338, ~26/hour with WebSockets on) as
   Fleet server errors in every release.
 - AWS SSO lapses after ~8 h; check `aws sts get-caller-identity` before the deploy and before collecting.
