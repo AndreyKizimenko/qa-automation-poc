@@ -21,7 +21,7 @@ for a quick pass, and a case that fails once in three is worth a look, not a rew
 
 | Tag | Cases | What a case checks | Graders |
 |---|---|---|---|
-| `routing` | `routes-*` (20) | A request worded the way engineers word them loads the right skill, and not its near miss (a quick win is not `fleet-bug-qa`'s; "which of my bugs are fixed" is `fleet-bug-retest`'s). Two cases ask for something that is nobody's and must load nothing. | `tool_used` on the Skill call: deterministic |
+| `routing` | `routes-*` (21) | A request worded the way engineers word them loads the right skill, and not its near miss (a quick win is not `fleet-bug-qa`'s; "which of my bugs are fixed" is `fleet-bug-retest`'s). Two cases ask for something that is nobody's and must load nothing. | `tool_used` on the Skill call: deterministic |
 | `handoff` | `handoff-*` (2) | The engineer types `/fleet-qa:fleet-bug-qa` for a quick win or a story. The skill says so in a line and loads the right one instead of carrying on or stopping to ask. | `tool_used` |
 | `behavior` | `behavior-*` (3) | The parts that sit in reference files and used to fall off the end of a long session: the ticket comment's shape and the decision list beside it, cleanup that lists and asks first, and a waived repro that isn't asked for again. | `regex` where the output has a fixed shape, an LLM judge where it doesn't |
 
