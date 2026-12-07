@@ -62,12 +62,13 @@ export { RegistrationPage } from './auth/RegistrationPage';
 export { MyAccountPage } from './account';
 
 // Dashboard (its own top-level nav entry)
-export { DashboardPage } from './DashboardPage';
+export { DashboardChart, DashboardPage } from './DashboardPage';
 export type {
   ActivityDateFilter,
   ActivitySort,
-  ChartDatasetLabel,
+  DashboardChartTitle,
   DashboardPlatformLabel,
+  RetiredDashboardPlatform,
 } from './DashboardPage';
 
 // Hosts

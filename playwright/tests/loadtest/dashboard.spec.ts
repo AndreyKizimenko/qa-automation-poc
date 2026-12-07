@@ -2,10 +2,11 @@ import { test, expect } from '@fixtures';
 import { measureNav } from '@helpers/perf';
 
 test.describe('Dashboard load times', () => {
-  test('Platform cards', async ({ dashboard, loadtestFleetId, page }, testInfo) => {
-    await measureNav(page, testInfo, 'Platform cards', async () => {
+  test('Hosts enrolled', async ({ dashboard, loadtestFleetId, page }, testInfo) => {
+    await measureNav(page, testInfo, 'Hosts enrolled', async () => {
       await dashboard.goto({ fleetId: loadtestFleetId });
-      await expect(dashboard.firstCard).toBeVisible();
+      // A platform's row turns into a link once the host summary has answered.
+      await expect(dashboard.platformRow('Linux')).toBeVisible();
     });
   });
 
@@ -25,27 +26,6 @@ test.describe('Dashboard load times', () => {
     await dashboard.goto();
     await measureNav(page, testInfo, 'Activity block', async () => {
       await expect(dashboard.firstActivityItem).toBeVisible();
-    });
-  });
-
-  test('Filter by macOS', async ({ dashboard, loadtestFleetId, page }, testInfo) => {
-    await measureNav(page, testInfo, 'macOS', async () => {
-      await dashboard.goto({ fleetId: loadtestFleetId, platform: 'mac' });
-      await expect(dashboard.firstCard).toBeVisible();
-    });
-  });
-
-  test('Filter by Windows', async ({ dashboard, loadtestFleetId, page }, testInfo) => {
-    await measureNav(page, testInfo, 'Windows', async () => {
-      await dashboard.goto({ fleetId: loadtestFleetId, platform: 'windows' });
-      await expect(dashboard.firstCard).toBeVisible();
-    });
-  });
-
-  test('Filter by Linux', async ({ dashboard, loadtestFleetId, page }, testInfo) => {
-    await measureNav(page, testInfo, 'Linux', async () => {
-      await dashboard.goto({ fleetId: loadtestFleetId, platform: 'linux' });
-      await expect(dashboard.firstCard).toBeVisible();
     });
   });
 });

@@ -6,8 +6,8 @@
  * but the deployment-wide "Activity & data retention" switches and the chart
  * card they drive both do, in a cut-down form that is worth pinning:
  *
- *  - the chart card renders a single dataset, so Fleet swaps the premium
- *    dataset dropdown for a plain "Hosts online" heading;
+ *  - the dashboard charts a single dataset: "Hosts online" has its card, and
+ *    premium's "Vulnerability exposure" card isn't there beside it;
  *  - Advanced options offers "Hosts online historical reporting" but not
  *    "Vulnerability exposure historical reporting", which is premium-gated in
  *    `ActivityDataRetentionSection`;
@@ -32,7 +32,7 @@ import { test, expect } from '@fixtures';
 import { getGlobalHistoricalData } from '@helpers/api';
 
 test.describe('Free • Dashboard • historical data collection', () => {
-  test('the chart card offers one dataset and charts it', async ({ dashboard, request }) => {
+  test('the dashboard charts Hosts online alone', async ({ dashboard, request }) => {
     const globalHistorical = await getGlobalHistoricalData(request);
     test.skip(
       !globalHistorical.uptime,
@@ -41,19 +41,20 @@ test.describe('Free • Dashboard • historical data collection', () => {
 
     await dashboard.goto();
 
-    // A single dataset means a heading rather than the premium dropdown, and
-    // no fleet dropdown means the card is never scoped to anything narrower.
-    await expect(dashboard.chartTitle).toHaveText('Hosts online');
-    await expect(dashboard.chartDatasetValue).toHaveCount(0);
+    // One dataset means one chart card, and no fleet dropdown means it is
+    // never scoped to anything narrower.
+    const chart = dashboard.hostsOnline;
+    await expect(chart.heading).toBeVisible();
+    await expect(dashboard.exposure.heading).toHaveCount(0);
     await expect(dashboard.teamDropdown.trigger).toHaveCount(0);
 
-    await expect(dashboard.chartInfoIcon).toBeVisible();
-    await expect(dashboard.configureChartFiltersButton).toBeVisible();
+    await expect(chart.infoIcon).toBeVisible();
+    await expect(chart.configureFiltersButton).toBeVisible();
 
     // Cells for hours that actually reported: a grid of "No data" cells alone
     // can't tell a working query from a broken one.
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCellsWithHosts.first()).toBeVisible();
+    await expect(chart.disabledPanel).toHaveCount(0);
+    await expect(chart.cellsWithHosts.first()).toBeVisible();
   });
 
   test('Activity & data retention offers the hosts online switch and not the premium one', async ({

@@ -1,23 +1,34 @@
 import { Page, Locator, expect } from '@playwright/test';
 import { Navbar } from './components/Navbar';
-import { ReactSelect } from './components/dropdowns';
 import { TeamDropdown } from './components/TeamDropdown';
 import { MdmCommandDetailsModal } from './components/MdmCommandDetailsModal';
 
 /**
- * /dashboard — the Fleet dashboard, with platform-specific variants:
- *   /dashboard, /dashboard/mac, /dashboard/windows, /dashboard/linux,
- *   /dashboard/chrome, /dashboard/ios, /dashboard/ipados
+ * /dashboard — the Fleet dashboard: a grid of cards under the fleet dropdown
+ * (premium) or the organization's name (free).
  *
- * Renders the "Hosts enrolled" bar chart and the historical chart card, a
- * platform filter, a row of host-count cards, a Software block, and an
- * Activity feed.
+ *   Vulnerability exposure   premium only: a line chart, one point a day
+ *   Vulnerable software      the most-installed vulnerable versions, four to a
+ *                            numbered page
+ *   Activity                 All fleets only: a fleet scope has no feed
+ *   Hosts enrolled           a bar per platform
+ *   Hosts online             a cell per three hours over 30 days
+ *   Mobile device management (MDM)
+ *
+ * There is no platform filter: the per-platform routes (/dashboard/mac,
+ * /dashboard/linux, …) redirect to /dashboard.
+ *
+ * **The page arrives invisible.** Fleet holds the content at `opacity: 0` with
+ * no pointer events until its first requests go quiet, three seconds at most
+ * (on premium's All fleets the exposure chart outlasts that, so it is always
+ * the three), then fades the cards in row by row. Playwright calls an element
+ * at `opacity: 0` visible and a click waits for pointer events, so nothing here
+ * waits on the entrance. A full-page screenshot replays it and catches the
+ * cards transparent; a viewport one doesn't.
  */
-type DashboardPlatform = 'mac' | 'windows' | 'linux' | 'chrome' | 'ios' | 'ipados';
 
-/** Visible labels in the dashboard's "Platform:" filter. */
+/** A row of the "Hosts enrolled" chart. */
 export type DashboardPlatformLabel =
-  | 'All'
   | 'macOS'
   | 'Windows'
   | 'Linux'
@@ -26,27 +37,18 @@ export type DashboardPlatformLabel =
   | 'iPadOS'
   | 'Android';
 
-/**
- * The route each platform label navigates to. Selecting a platform is a
- * `router.push`, so the path is the assertion that the filter took effect.
- */
-const PLATFORM_PATHS: Record<DashboardPlatformLabel, string> = {
-  All: '/dashboard',
-  macOS: '/dashboard/mac',
-  Windows: '/dashboard/windows',
-  Linux: '/dashboard/linux',
-  ChromeOS: '/dashboard/chrome',
-  iOS: '/dashboard/ios',
-  iPadOS: '/dashboard/ipados',
-  Android: '/dashboard/android',
-};
+/** The path segment of a platform's former dashboard view, which now redirects. */
+export type RetiredDashboardPlatform =
+  | 'mac'
+  | 'windows'
+  | 'linux'
+  | 'chrome'
+  | 'ios'
+  | 'ipados'
+  | 'android';
 
-/**
- * Datasets offered by the historical chart card. "Vulnerability exposure" is
- * premium-only: free has a single dataset, so the card renders a heading
- * instead of the dropdown this type feeds.
- */
-export type ChartDatasetLabel = 'Hosts online' | 'Vulnerability exposure';
+/** The dashboard's two history charts, by heading. */
+export type DashboardChartTitle = 'Hosts online' | 'Vulnerability exposure';
 
 /** The activity feed's date filter (`ActivityFeedFilters`' DATE_FILTER_OPTIONS). */
 export type ActivityDateFilter =
@@ -60,44 +62,138 @@ export type ActivityDateFilter =
 
 export type ActivitySort = 'Sort by newest' | 'Sort by oldest';
 
+/**
+ * One of the dashboard's history charts. Both are Fleet's ChartCard pinned to a
+ * dataset, side by side on premium, so each has its own heading, info tooltip,
+ * "Filtered" pill and filter button, and each turns into its own "Data
+ * collection is disabled" panel when its collection is off.
+ *
+ * "Hosts online" (both tiers) is a grid of cells; "Vulnerability exposure"
+ * (premium) is a line. The members below say which chart they belong to.
+ */
+export class DashboardChart {
+  readonly title: DashboardChartTitle;
+  /** The card's heading. On free, the exposure chart's doesn't exist. */
+  readonly heading: Locator;
+  readonly card: Locator;
+  readonly infoIcon: Locator;
+  /** Shown once the applied filters differ from the ones the card loaded with. */
+  readonly filteredPill: Locator;
+  readonly configureFiltersButton: Locator;
+
+  readonly disabledHeading: Locator;
+  /**
+   * What replaces the chart while its dataset's collection is off. Its sentence
+   * names the scope the switch applies to ("this fleet" or "all fleets"), which
+   * is how a spec tells the per-fleet switch from the deployment-wide one.
+   */
+  readonly disabledPanel: Locator;
+  readonly turnOnButton: Locator;
+
+  /** Hosts online: the "No data … Less … More" scale under the cells. */
+  readonly legend: Locator;
+  /** Hosts online: every cell, reporting or not. */
+  readonly cells: Locator;
+  /**
+   * Hosts online: the cells for hours that reported. A grid of "No data" cells
+   * alone can't tell a working query from a broken one.
+   */
+  readonly cellsWithHosts: Locator;
+
+  /** Vulnerability exposure: the drawn chart, axes included. */
+  readonly plot: Locator;
+  /** Vulnerability exposure: the box shown beside the pointer, a day over a host count. */
+  readonly plotTooltip: Locator;
+  /**
+   * Vulnerability exposure: the tooltip's count alone ("6 hosts"). The day
+   * sits directly before it with no space between, so the tooltip's whole text
+   * reads "Dec 76 hosts" and can't be matched for a number.
+   */
+  readonly plotTooltipValue: Locator;
+  /** Either chart: shown in the plot's place when the API returned no points. */
+  readonly noData: Locator;
+
+  constructor(page: Page, title: DashboardChartTitle) {
+    this.title = title;
+    this.heading = page.getByRole('heading', { name: title, level: 2, exact: true });
+    // ChartCard has no role or label of its own and both charts are the same
+    // component, so a card is its class, told apart by the heading it holds.
+    this.card = page.locator('.chart-card').filter({ has: this.heading });
+    this.infoIcon = this.card.getByTestId('info-icon');
+    this.filteredPill = this.card.getByRole('button', { name: 'Filtered' });
+    this.configureFiltersButton = this.card.getByRole('button', {
+      name: 'Configure chart filters',
+    });
+
+    this.disabledHeading = this.card.getByRole('heading', {
+      name: 'Data collection is disabled',
+    });
+    // No role or text wraps the panel itself, so it's reached by its class.
+    this.disabledPanel = this.card.locator('.data-collection-disabled-state');
+    this.turnOnButton = this.disabledPanel.getByRole('button', { name: 'Turn on' });
+
+    // The legend is a plain `div` of CheckerboardViz; each cell is a
+    // role="img" named "<day>, <hour>: N hosts" or "…: No data".
+    this.legend = this.card.locator('.checkerboard-viz__legend');
+    this.cells = this.card.getByRole('img', { name: /: (\d[\d,]* hosts?|No data)$/ });
+    this.cellsWithHosts = this.card.getByRole('img', { name: /: \d[\d,]* hosts?$/ });
+
+    // recharts draws the line into an SVG it gives role="application".
+    this.plot = this.card.getByRole('application');
+    // The tooltip is a `div` recharts positions over the plot, with no role,
+    // and its two lines are plain `div`s told apart only by class.
+    this.plotTooltip = this.card.locator('.chart-card__tooltip');
+    this.plotTooltipValue = this.plotTooltip.locator('.chart-card__tooltip-value');
+    this.noData = this.card.getByText('No chart data available yet.');
+  }
+
+  /**
+   * Vulnerability exposure: hovers the plot's right edge, where the newest day
+   * is, until the tooltip opens. Fleet computes the newest day first, so that
+   * point exists whenever the chart has any. The pointer can land while the
+   * card is still rising into place, which leaves it over nothing, so the hover
+   * is repeated until it takes.
+   */
+  async hoverNewestDay(): Promise<void> {
+    await expect(async () => {
+      const box = await this.plot.boundingBox();
+      if (!box) throw new Error(`the ${this.title} plot isn't laid out yet`);
+      await this.plot.hover({ position: { x: box.width - 3, y: box.height * 0.4 } });
+      await expect(this.plotTooltip).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  }
+}
+
 export class DashboardPage {
   readonly page: Page;
   readonly navbar: Navbar;
   readonly teamDropdown: TeamDropdown;
 
-  readonly cards: Locator;
-  readonly firstCard: Locator;
-
-  // "Hosts enrolled" — the per-platform bar chart at the top of the page.
+  /**
+   * "Hosts enrolled" — the per-platform bar chart. It renders on both tiers and
+   * in every scope, before any of its data, which makes its heading the page's
+   * anchor.
+   */
   readonly hostsEnrolledHeading: Locator;
 
-  // "Platform:" filter: a DropdownWrapper inside the dashboard's own BEM
-  // container class, since the dropdown exposes no role of its own.
-  private readonly platformDropdown: ReactSelect;
-  readonly platformFilter: Locator;
-  readonly platformFilterValue: Locator;
+  readonly hostsOnline: DashboardChart;
+  /** Premium only: free has no exposure chart, so its `heading` has count 0 there. */
+  readonly exposure: DashboardChart;
 
-  // Historical chart card ("Hosts online" / "Vulnerability exposure").
-  readonly chartCard: Locator;
-  private readonly chartDatasetDropdown: ReactSelect;
-  readonly chartDatasetValue: Locator;
-  readonly chartTitle: Locator;
-  readonly chartInfoIcon: Locator;
-  readonly chartFilteredPill: Locator;
-  readonly configureChartFiltersButton: Locator;
-  readonly chartLegend: Locator;
-  readonly chartCells: Locator;
-  readonly chartCellsWithHosts: Locator;
+  // The "Settings" modal either chart's filter button opens. The exposure
+  // chart's has two tabs, Hosts and Software; Hosts online's has the host
+  // filters alone, with no tabs.
   readonly chartFilterModal: Locator;
   readonly chartFilterApplyButton: Locator;
-  readonly dataCollectionDisabledHeading: Locator;
-  readonly dataCollectionDisabledPanel: Locator;
-  readonly chartTurnOnButton: Locator;
 
+  // "Vulnerable software" — hidden while a scope has no software at all.
   readonly softwareHeading: Locator;
-  readonly softwareTable: Locator;
+  readonly softwareCard: Locator;
+  /** The card's data rows, four to a page. */
+  readonly softwareRows: Locator;
   readonly firstSoftwareRow: Locator;
   readonly firstSoftwareNameCell: Locator;
+
   readonly activityHeading: Locator;
   readonly activityFeedCard: Locator;
   readonly firstActivityItem: Locator;
@@ -130,65 +226,33 @@ export class DashboardPage {
     this.navbar = new Navbar(page);
     this.teamDropdown = new TeamDropdown(page);
 
-    // Fleet marks each dashboard widget card with data-testid="card"
-    this.cards = page.getByTestId('card');
-    this.firstCard = this.cards.first();
-
     this.hostsEnrolledHeading = page.getByRole('heading', { name: 'Hosts enrolled', level: 2 });
 
-    this.platformDropdown = new ReactSelect(page.locator('.dashboard-page__platform-filter'));
-    this.platformFilter = this.platformDropdown.control;
-    this.platformFilterValue = this.platformDropdown.value;
-
-    // The chart card has no heading of its own on premium (the dataset
-    // dropdown takes its place), so the card is scoped by its component class.
-    this.chartCard = page.locator('.chart-card');
-    this.chartDatasetDropdown = new ReactSelect(page.locator('.chart-card__dataset-dropdown'));
-    this.chartDatasetValue = this.chartDatasetDropdown.value;
-    // Rendered only where a single dataset is offered (free); premium swaps in
-    // the dataset dropdown.
-    this.chartTitle = page.locator('.chart-card__title');
-    this.chartInfoIcon = this.chartCard.getByTestId('info-icon');
-    // Appears once the applied filters differ from the card's seeded defaults.
-    this.chartFilteredPill = this.chartCard.getByRole('button', { name: 'Filtered' });
-    this.configureChartFiltersButton = this.chartCard.getByRole('button', {
-      name: 'Configure chart filters',
-    });
-    // Legend and cells are SVG/`div` internals of CheckerboardViz with no role
-    // of their own beyond each cell's role="img"; the legend wrapper is reached
-    // by class and the cells by their accessible "<day>, <hour>: N hosts" name.
-    this.chartLegend = this.chartCard.locator('.checkerboard-viz__legend');
-    this.chartCells = this.chartCard.getByRole('img', { name: /: (\d+ hosts?|No data)$/ });
-    // Cells for hours that actually reported — a chart rendering only "No data"
-    // cells is indistinguishable from a broken query without this.
-    this.chartCellsWithHosts = this.chartCard.getByRole('img', { name: /: \d+ hosts?$/ });
+    this.hostsOnline = new DashboardChart(page, 'Hosts online');
+    this.exposure = new DashboardChart(page, 'Vulnerability exposure');
     this.chartFilterModal = page.locator('.chart-filter-modal');
     this.chartFilterApplyButton = this.chartFilterModal.getByRole('button', { name: 'Apply' });
-    this.dataCollectionDisabledHeading = page.getByRole('heading', {
-      name: 'Data collection is disabled',
-    });
-    // The panel that replaces the chart while the selected dataset's collection
-    // is off. Its sentence names the scope the switch applies to ("this fleet"
-    // vs "all fleets"), which is how a spec proves it flipped the per-fleet
-    // switch and not the deployment-wide one. No role/text anchor wraps the
-    // panel itself, so it's scoped by the component's class.
-    this.dataCollectionDisabledPanel = this.chartCard.locator(
-      '.data-collection-disabled-state',
-    );
-    this.chartTurnOnButton = this.dataCollectionDisabledPanel.getByRole('button', {
-      name: 'Turn on',
-    });
 
-    this.softwareHeading = page.getByRole('heading', { name: 'Software' });
-    this.softwareTable = page.getByRole('table');
-    this.firstSoftwareRow = this.softwareTable.locator('tbody tr').first();
+    this.softwareHeading = page.getByRole('heading', {
+      name: 'Vulnerable software',
+      level: 2,
+      exact: true,
+    });
+    // The dashboard's cards share one class and have no role; this one is the
+    // card holding the heading. The MDM card below it holds a table too, so
+    // the rows have to be the software card's own.
+    this.softwareCard = page
+      .locator('.dashboard-page__grid-card')
+      .filter({ has: this.softwareHeading });
+    this.softwareRows = this.softwareCard.locator('tbody tr');
+    this.firstSoftwareRow = this.softwareRows.first();
     this.firstSoftwareNameCell = this.firstSoftwareRow.locator('td').first();
+
     this.activityHeading = page.getByRole('heading', { name: 'Activity' });
 
     // Scopes the activity feed via class — no role/text anchor uniquely
-    // identifies this card amongst the other dashboard widgets, and the
-    // "Next" pagination button below collides with controls on other cards
-    // (e.g. the Software widget) without this scope.
+    // identifies this card amongst the other dashboard widgets, and a "Next"
+    // looked up across the page also matches the software card's "Next page".
     this.activityFeedCard = page.locator('.activity-feed-card');
 
     // Activity rows are buttons whose accessible name ends with "ago" —
@@ -270,47 +334,18 @@ export class DashboardPage {
    * whole: the activity feed on the same page holds buttons whose sentence
    * contains it ("… setup experience software for Linux hosts that enroll …").
    */
-  platformRow(label: Exclude<DashboardPlatformLabel, 'All'>): Locator {
+  platformRow(label: DashboardPlatformLabel): Locator {
     return this.page.getByRole('button', { name: `${label} hosts`, exact: true });
   }
 
-  /**
-   * One of the host-count cards under the platform filter ("Total hosts",
-   * "Missing hosts", "Low disk space hosts", "ABM issue hosts"). Each is a link
-   * whose accessible name is "<count> <name>", so the match is on the name
-   * portion. Which cards render depends on the platform filter and the tier.
-   */
-  hostCountCard(name: string): Locator {
-    return this.page.getByRole('link', { name: new RegExp(`\\b${name}$`) });
-  }
-
-  /** A dashboard widget card by its heading ("Software", "Operating systems", …). */
+  /** A dashboard card by its heading ("Hosts enrolled", "Mobile device management (MDM)", …). */
   cardHeading(name: string): Locator {
-    return this.page.getByRole('heading', { name, level: 2 });
+    return this.page.getByRole('heading', { name, level: 2, exact: true });
   }
 
-  /**
-   * Idempotently pick a platform in the "Platform:" filter. Fleet routes each
-   * platform to its own dashboard path, so this waits on the URL rather than on
-   * the cards that the new route renders.
-   */
-  async selectPlatform(label: DashboardPlatformLabel): Promise<void> {
-    await this.platformDropdown.select(label);
-    await expect(this.page).toHaveURL(new RegExp(`${PLATFORM_PATHS[label]}(\\?|$)`));
-  }
-
-  /**
-   * Switch the historical chart card to another dataset. Premium only — free
-   * offers a single dataset and renders {@link chartTitle} in place of the
-   * dropdown, so calling this there would find no control.
-   */
-  async selectChartDataset(label: ChartDatasetLabel): Promise<void> {
-    await this.chartDatasetDropdown.select(label);
-  }
-
-  /** Opens the chart card's "Settings" filter modal. */
-  async openChartFilters(): Promise<void> {
-    await this.configureChartFiltersButton.click();
+  /** Opens a chart's "Settings" filter modal. */
+  async openChartFilters(chart: DashboardChart): Promise<void> {
+    await chart.configureFiltersButton.click();
     await expect(this.chartFilterModal).toBeVisible();
   }
 
@@ -352,13 +387,30 @@ export class DashboardPage {
     await expect(this.automationsModal).toBeHidden();
   }
 
-  async goto(opts: { platform?: DashboardPlatform; fleetId?: number } = {}): Promise<void> {
+  /**
+   * Opens the dashboard, in a fleet's scope when `fleetId` is given.
+   *
+   * Anchored on "Hosts enrolled", the one card every tier and scope renders. It
+   * is there before any card has data, so a caller waits for what it reads: the
+   * feed (`expectActivities` does), a chart's response, a software row. The
+   * exposure chart is never part of the anchor: its request takes 3 to 11
+   * seconds on the QA instances.
+   */
+  async goto(opts: { fleetId?: number } = {}): Promise<void> {
     const params = new URLSearchParams();
     if (opts.fleetId !== undefined) params.set('fleet_id', String(opts.fleetId));
     const qs = params.toString();
-    const path = opts.platform ? `/dashboard/${opts.platform}` : '/dashboard';
-    await this.page.goto(`${path}${qs ? '?' + qs : ''}`);
-    await expect(this.firstCard).toBeVisible();
+    await this.page.goto(`/dashboard${qs ? '?' + qs : ''}`);
+    await expect(this.hostsEnrolledHeading).toBeVisible();
+  }
+
+  /**
+   * Follows a link to a platform's former dashboard view (/dashboard/mac, …),
+   * which Fleet redirects to the one dashboard.
+   */
+  async gotoRetiredPlatformView(platform: RetiredDashboardPlatform): Promise<void> {
+    await this.page.goto(`/dashboard/${platform}`);
+    await expect(this.hostsEnrolledHeading).toBeVisible();
   }
 
   // Activity rows in the dashboard feed are buttons whose accessible name
@@ -435,12 +487,13 @@ export class DashboardPage {
     let remaining = matchers.slice();
 
     for (let attempt = 0; attempt < reloadAttempts && remaining.length > 0; attempt++) {
-      if (attempt > 0) {
-        // Re-fetch the feed so an activity that hadn't propagated at load appears;
-        // reload preserves the URL, keeping the current team scope.
-        await this.page.reload();
-        await expect(this.firstActivityItem).toBeVisible({ timeout: 15_000 });
-      }
+      // Re-fetch the feed so an activity that hadn't propagated at load appears;
+      // reload preserves the URL, keeping the current team scope.
+      if (attempt > 0) await this.page.reload();
+      // The feed's rows arrive after the page's anchor does, so every walk
+      // waits for them: one that reads an unloaded feed finds nothing and
+      // spends a reload.
+      await expect(this.firstActivityItem).toBeVisible({ timeout: 15_000 });
       remaining = await this.findMissingActivities(remaining, maxPages);
     }
 
