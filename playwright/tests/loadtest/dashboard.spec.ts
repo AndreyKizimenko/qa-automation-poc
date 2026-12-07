@@ -6,7 +6,7 @@ test.describe('Dashboard load times', () => {
     await measureNav(page, testInfo, 'Hosts enrolled', async () => {
       await dashboard.goto({ fleetId: loadtestFleetId });
       // A platform's row turns into a link once the host summary has answered.
-      await expect(dashboard.platformRow('Linux')).toBeVisible();
+      await expect(dashboard.platformRows.first()).toBeVisible();
     });
   });
 

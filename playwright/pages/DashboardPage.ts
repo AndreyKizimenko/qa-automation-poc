@@ -175,6 +175,11 @@ export class DashboardPage {
    * anchor.
    */
   readonly hostsEnrolledHeading: Locator;
+  /**
+   * The chart's rows that link to their hosts: one per platform the scope has
+   * hosts of, so none until the host summary has answered.
+   */
+  readonly platformRows: Locator;
 
   readonly hostsOnline: DashboardChart;
   /** Premium only: free has no exposure chart, so its `heading` has count 0 there. */
@@ -189,8 +194,7 @@ export class DashboardPage {
   // "Vulnerable software" — hidden while a scope has no software at all.
   readonly softwareHeading: Locator;
   readonly softwareCard: Locator;
-  /** The card's data rows, four to a page. */
-  readonly softwareRows: Locator;
+  /** The first of the card's data rows, four to a page. */
   readonly firstSoftwareRow: Locator;
   readonly firstSoftwareNameCell: Locator;
 
@@ -227,6 +231,12 @@ export class DashboardPage {
     this.teamDropdown = new TeamDropdown(page);
 
     this.hostsEnrolledHeading = page.getByRole('heading', { name: 'Hosts enrolled', level: 2 });
+    // The dashboard's cards share one class and have no role; a card is told
+    // from the others by the heading it holds.
+    this.platformRows = page
+      .locator('.dashboard-page__grid-card')
+      .filter({ has: this.hostsEnrolledHeading })
+      .getByRole('button');
 
     this.hostsOnline = new DashboardChart(page, 'Hosts online');
     this.exposure = new DashboardChart(page, 'Vulnerability exposure');
@@ -238,14 +248,12 @@ export class DashboardPage {
       level: 2,
       exact: true,
     });
-    // The dashboard's cards share one class and have no role; this one is the
-    // card holding the heading. The MDM card below it holds a table too, so
-    // the rows have to be the software card's own.
+    // The MDM card below holds a table too, so the rows have to be the
+    // software card's own.
     this.softwareCard = page
       .locator('.dashboard-page__grid-card')
       .filter({ has: this.softwareHeading });
-    this.softwareRows = this.softwareCard.locator('tbody tr');
-    this.firstSoftwareRow = this.softwareRows.first();
+    this.firstSoftwareRow = this.softwareCard.locator('tbody tr').first();
     this.firstSoftwareNameCell = this.firstSoftwareRow.locator('td').first();
 
     this.activityHeading = page.getByRole('heading', { name: 'Activity' });

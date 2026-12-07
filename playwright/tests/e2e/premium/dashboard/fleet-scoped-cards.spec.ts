@@ -134,6 +134,7 @@ test.describe('Premium • Dashboard • fleet-scoped chart card', () => {
     await expect(chart.filteredPill).toBeVisible();
     // Each chart keeps its own filters: Hosts online's don't reach the card
     // beside it.
+    await expect(dashboard.exposure.heading).toBeVisible();
     await expect(dashboard.exposure.filteredPill).toHaveCount(0);
 
     // Filters live in component state, never in config: a reload is the whole
