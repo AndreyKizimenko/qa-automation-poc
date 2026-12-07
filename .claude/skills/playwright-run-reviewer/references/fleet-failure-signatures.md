@@ -330,6 +330,23 @@ Each of these looked like something else at first.
   row, and count the sighting there. Each Windows matrix host takes such a leftover off before its own upload, so
   it costs the one test whose undo failed, which passes on its retry and reads as flaky: the first attempt's error
   is the finding.
+- **Hundreds red on one line of a page object's `goto()`, on both tiers, the snapshot a complete page in a
+  layout the page object doesn't describe.** Fleet deleted the element the anchor waits on: the dashboard's
+  `data-testid="card"` went with `HostCountCard` in the Fleet 5 dashboard redesign (fleetdm/fleet#60573, on the RC as
+  #60783) → `test-bug`, one row. `git grep` the locator in Fleet's `frontend/` at the last green revision and at
+  tonight's. The count says little: specs that reach the page only in a last activity-feed test had their flow pass,
+  specs that open it first ran nothing, and serial siblings read "did not run", so the PR's file list (the cards and
+  routes it removed) is the measure of the fix, not the red count. Seen 2026-12-05 (nightly 47517065226: 269 failed
+  at `DashboardPage.goto`, 135 did not run).
+- **A heavy list or a host page slow or timing out on premium while other workers are on the dashboard**, or
+  `GET /charts/cve` still pending when a wait gives up. The dashboard's Vulnerability exposure chart costs the
+  server 3 to 11 seconds a request, it asks twice a load (Fleet's default filter, then the org's in
+  `features.vulnerability_exposure_historical_reporting`), and leaving the page inside the app doesn't cancel
+  either. Beside them `GET /software/titles?vulnerable=true` went from 2.3 s to 5, and to 20–25 s with four workers
+  (2026-12-07, `150066a959`). Known as fleetdm/fleet#58928, so no new issue → `infra-env` for the test that
+  timed out, one row for the window; look at what the other workers were running (`run_timeline.py`). Before
+  `150066a959` the request ran to Fleet's 30 s chart limit and answered 422 `this chart took too long to load`;
+  a 422 doesn't trip the page-health fixture.
 
 ## Known-legitimate noise (don't over-report)
 

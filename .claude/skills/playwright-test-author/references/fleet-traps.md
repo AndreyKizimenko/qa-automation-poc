@@ -11,8 +11,10 @@ Contents: Locators and UI state · Waiting · Data and state · API helpers · T
   selector is a last resort: it lives in a page or component object, never in a spec, with an inline
   comment saying why nothing else works. Fleet adds a few
   `data-testid`s of its own: `dropdown-option` on the options of `DropdownWrapper` and `ActionsDropdown`,
-  `<name>-icon` on every `Icon`, plus `card`, `user-menu` and `ace-editor`. Use one when no role or text
-  names the element (an icon-only button); never add one to Fleet's source.
+  `<name>-icon` on every `Icon`, plus `user-menu` and `ace-editor`. Use one when no role or text
+  names the element (an icon-only button); never add one to Fleet's source. One belongs to its component and
+  goes when the component does: the dashboard's `card` went with the host-count cards, and took the anchor
+  of 83 spec files with it. Anchor a `goto()` on the page's own heading.
 - **Names change under state.** A tab's accessible name gains a count (*Controls 1* once a profile fails,
   *Policies 3*, *Upcoming 1*). A `FormField`'s label is replaced by its error text. Row actions are
   hover-revealed (`clickHoverAction`). Match with a regex grounded in the component.
@@ -54,6 +56,18 @@ Contents: Locators and UI state · Waiting · Data and state · API helpers · T
   a table), then branch. A tier switch is keyed on `SUITE`, never on whether markup is present.
 
 **Waiting**
+- **Every page arrives invisible.** Fleet 5's `MainContent` holds a page's content at `opacity: 0` with no
+  pointer events until its first requests go quiet, three seconds at most, then fades it in (the dashboard
+  card by card). `toBeVisible()` is true throughout and a click waits for pointer events, so nothing waits on
+  the entrance. A full-page screenshot replays the dashboard's and catches the cards transparent; a viewport
+  one doesn't.
+- **Leaving a page inside the app leaves its requests running.** A link, a tab or the command palette doesn't
+  cancel what the page asked for, and the server goes on answering. Premium's dashboard asks for its
+  Vulnerability exposure chart twice (Fleet's default filter, then the org's), 3 to 11 seconds each, so a page
+  with a heavy list reached from it is slow by that much: wait for that list's response, not for 10 s
+  (`shared/command-palette/search-and-navigate.spec.ts`). A chart is read after its `/charts/<metric>`
+  response, and a fleet's exposure chart is opened by URL: picked in the dropdown from All fleets, the card
+  asks once with All fleets' filters before it asks with the fleet's.
 - **An action on a missing locator waits forever.** `click`, `fill`, `innerText` and `getAttribute` have no
   timeout of their own, so the test hangs to its timeout and its `finally` never runs: cleanup written
   there silently doesn't happen. Register it with the `cleanup` fixture, which runs after a timeout. Assert the element is visible first; for an optional one, guard as the
