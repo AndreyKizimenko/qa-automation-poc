@@ -273,7 +273,11 @@ test.describe('Command palette • search and navigate', () => {
     // A sub-item of "Software inventory". Searching surfaces it without
     // expanding the parent, which is how a user reaches it in practice.
     await palette.search('vulnerable software');
-    await palette.selectItem('Vulnerable software');
+    // The list is slow to arrive from the dashboard on premium, so it is
+    // waited for by its response (`vulnerableListRequestedBy` says why).
+    await softwareTitles.vulnerableListRequestedBy(() =>
+      palette.selectItem('Vulnerable software'),
+    );
 
     await expect(page).toHaveURL(/\/software\/inventory\?.*vulnerable=true/);
     // The filter travels in the URL, so the rendered list is what proves the

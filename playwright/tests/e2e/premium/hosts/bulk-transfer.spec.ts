@@ -136,13 +136,12 @@ test.describe('Premium • Hosts • bulk transfer', () => {
   });
 
   test('a filter the server cannot transfer by withholds "Select all matching hosts"', async ({
-    dashboard,
     hostsList,
   }) => {
-    // The dashboard's Low disk space card: a filter the server can't transfer by. It matches
-    // hundreds of hosts, so a full page fills and the button would otherwise show.
-    await dashboard.goto();
-    await dashboard.hostCountCard('Low disk space hosts').click();
+    // Low disk space, under 32 GB free: a filter the server can't transfer by. It matches
+    // hundreds of hosts, so a full page fills and the button would otherwise show. Opened by
+    // URL because nothing in the UI links to it.
+    await hostsList.goto({ lowDiskSpaceGb: 32 });
     await expect(hostsList.filterPill).toHaveAccessibleName('hosts filtered by Low disk space');
     await expect(hostsList.table.firstRowWithLink).toBeVisible();
 

@@ -983,11 +983,6 @@
       "count": 1
     }
   },
-  "tests/e2e/shared/dashboard/platform-cards.spec.ts": {
-    "suite/no-page-locator-in-spec": {
-      "count": 1
-    }
-  },
   "tests/e2e/shared/hosts/filters.spec.ts": {
     "suite/no-date-now-in-name": {
       "count": 2

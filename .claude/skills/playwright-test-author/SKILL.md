@@ -142,12 +142,16 @@ wrong reason, so:
 `npx playwright test --project=<tier> <spec-file-names>`, with `premium` or `free` (both, for anything in
 `shared/`), `<tier>-exclusive <file-name>` for an `exclusive/` spec (its own invocation, never beside the main
 project), `premium-matrix -g "<os> \("` (`free-matrix` on free) for the per-OS smokes, `premium-encryption <file-name>` for an
-`encryption/` spec (its own invocation too), and `npm run test:gitops-mode` for a `gitops-mode/` one. Three things turn a scoped run into
+`encryption/` spec (its own invocation too), and `npm run test:gitops-mode` for a `gitops-mode/` one. Four things turn a scoped run into
 something else:
 - `npm run test:<tier> -- <spec>` runs the **whole** suite: npm appends the arguments after the script's
   final `exit`, so no `playwright test` sees them.
 - A spec list passed through a shell variable matches nothing and still exits green: the Bash tool's zsh
   doesn't word-split `$VAR`. Type the file names out, and read the run's test count before believing a pass.
+- A filter that the checkout's own path matches runs **everything**: Playwright tests each filter against a
+  spec's absolute path, so in a worktree named `qa-automation-dashboard`, `dashboard/` selected all 367 of
+  free's tests. Filter by file name (`platform-cards.spec.ts`), or by a path no folder above the suite
+  repeats, and read the "Running N tests" line as the run starts.
 - Another run on the instance. `gh run list --limit 5` first: two runs on one VM corrupt each other, and the
   nightly starts hours after its cron. A run **with dependencies** wipes global reports and policies and
   Unassigned's scripts, packages and profiles, so when another session is on the instance, announce the run
@@ -156,7 +160,8 @@ something else:
 
 - **See it fail once.** A new assertion that has never been red proves nothing: break the expectation, or
   point it at the old behaviour, and watch it fail for the reason you expect. For a fix, run the unfixed
-  spec first and keep the failure for the PR.
+  spec first and keep the failure for the PR. Undo the break by reversing the edit: `git checkout -- <file>`
+  on a spec with uncommitted work takes that work with it.
 - **Run once with dependencies** (no `--no-deps`). `cleanup-setup` drains global reports and policies
   before the first test, so a spec leaning on pre-existing data passes with `--no-deps` and fails every
   nightly. If another session can't spare the instance, run `--no-deps` and say in the PR that the branch

@@ -14,11 +14,20 @@ org_settings:
     historical_data:
       uptime: true
       vulnerabilities: true
+    # What a Fleet with no defaults declared charts: every category, Critical
+    # only (CVSS 9 to 10). Spelled out, because a key left out keeps the
+    # baseline's value (fleetdm/fleet#48021). The baseline narrows the
+    # categories and lowers the floor to 7; every suite runs against this
+    # apply, where the dashboard then asks for its chart once and gets it in
+    # about 3 s, against twice and 11 s with a floor of 7 or 8.
     vulnerability_exposure_historical_reporting:
-      software_filters:
+      software_filters: # baseline: os and browsers
         - os
         - browsers
-      cvss_min: 8 # baseline 7
+        - office
+        - adobe
+      cvss_min: 9 # baseline 7
+      cvss_max: 10
       has_known_exploit: false
   # A different transparency URL from the baseline: an update, not a deletion,
   # which is the apply path the entity counts don't exercise.

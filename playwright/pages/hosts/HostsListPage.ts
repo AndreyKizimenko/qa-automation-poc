@@ -168,6 +168,9 @@ export class HostsListPage {
    * `policy` opens the hosts that gave one answer to a policy, the list a
    * policy's Pass / Fail count links to. Fleet answers it live, while the counts
    * on the policies list wait for an hourly job, so a spec reaches it by URL.
+   *
+   * `lowDiskSpaceGb` opens the hosts with less free disk than that (premium).
+   * Nothing in Fleet's UI links to this filter, so the URL is the only way in.
    */
   async goto(
     opts: {
@@ -175,6 +178,7 @@ export class HostsListPage {
       sort?: { key: string; direction: 'asc' | 'desc' };
       mayBeEmpty?: boolean;
       policy?: { id: number; response: 'passing' | 'failing' };
+      lowDiskSpaceGb?: number;
     } = {},
   ) {
     const params = new URLSearchParams();
@@ -187,6 +191,7 @@ export class HostsListPage {
       params.set('policy_id', String(opts.policy.id));
       params.set('policy_response', opts.policy.response);
     }
+    if (opts.lowDiskSpaceGb !== undefined) params.set('low_disk_space', String(opts.lowDiskSpaceGb));
     const qs = params.toString();
     await this.page.goto(`/hosts/manage${qs ? '?' + qs : ''}`);
     await expect(opts.mayBeEmpty ? this.exportHostsButton : this.table.firstRowWithLink).toBeVisible();

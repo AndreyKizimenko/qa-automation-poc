@@ -16,7 +16,9 @@ org_settings:
       uptime: true
       vulnerabilities: true
     # Default filters for the Vulnerability exposure dashboard chart. Display
-    # only — they change nothing Fleet collects — and premium.
+    # only — they change nothing Fleet collects — and premium. Narrower than
+    # Fleet's own default (every category, CVSS 9 to 10), which the min config
+    # puts back before the suites run.
     vulnerability_exposure_historical_reporting:
       software_filters:
         - os
