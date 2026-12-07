@@ -273,9 +273,23 @@ test.describe('Command palette • search and navigate', () => {
     // A sub-item of "Software inventory". Searching surfaces it without
     // expanding the parent, which is how a user reaches it in practice.
     await palette.search('vulnerable software');
+
+    // TODO(fleetdm/fleet#58928): the destination's list is waited for by its
+    // response, not by the suite's 10 s. Leaving the dashboard inside the app
+    // doesn't stop its exposure chart's requests, so on premium the server is
+    // still answering them while it builds this list, which then takes 5 s
+    // instead of 2, and over 10 with other workers on the dashboard too.
+    const listed = page.waitForResponse(
+      (res) =>
+        res.url().includes('/software/titles') &&
+        res.url().includes('vulnerable=true') &&
+        res.status() === 200,
+      { timeout: 60_000 },
+    );
     await palette.selectItem('Vulnerable software');
 
     await expect(page).toHaveURL(/\/software\/inventory\?.*vulnerable=true/);
+    await listed;
     // The filter travels in the URL, so the rendered list is what proves the
     // destination honoured it rather than dropping the param on mount.
     await expect(softwareTitles.filter.openButton).toBeVisible();
