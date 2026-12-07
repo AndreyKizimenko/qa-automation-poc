@@ -17,6 +17,10 @@ placeholders filled with dummy values) and then checked two ways:
 A parameter the server never decodes is silently ignored and the shape would
 time the wrong request — which is the failure this script exists to catch.
 
+A Fleet 5 checkout (it has server/service/handler_removed_paths.go) is checked
+with each shape's `fleet5` variant, the request the suite sends to Fleet 5;
+shapes Fleet 5 has no equivalent for are left out.
+
 Usage:
     python3 tools/loadtest-api-audit/audit-shapes.py            # FLEET_REPO=~/repositories/fleet
     FLEET_REPO=/path/to/fleet python3 tools/loadtest-api-audit/audit-shapes.py
@@ -37,6 +41,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SHAPES_TS = REPO / 'playwright' / 'tests' / 'loadtest' / 'api' / 'shapes.ts'
 FLEET = pathlib.Path(os.environ.get('FLEET_REPO', pathlib.Path.home() / 'repositories' / 'fleet')).expanduser()
+FLEET5 = (FLEET / 'server' / 'service' / 'handler_removed_paths.go').exists()
 
 # Placeholder values only need to satisfy the route patterns.
 DUMMY = {
@@ -169,8 +174,13 @@ def main():
     def sub(text):
         return re.sub(r'\{([A-Z][A-Z0-9_]*)\}', lambda m: DUMMY.get(m.group(1), '7'), text)
 
-    problems, checked = [], 0
+    problems, checked, unsupported = [], 0, 0
     for sh in shapes:
+        if FLEET5 and sh.get('fleet5'):
+            if sh['fleet5'].get('unsupported'):
+                unsupported += 1
+                continue
+            sh = {**sh, **sh['fleet5']}
         scope = sh.get('scope') or 'both'
         scopes = ['fleet', 'global'] if scope == 'both' else [scope]
         variants = [(sh['path'], dict(sh.get('params') or {}), sh['id'])]
@@ -201,7 +211,7 @@ def main():
                 if bad:
                     problems.append((sid, sc, url, f'parameters the route never decodes ({[r[2] for r in matched]}): {bad}'))
 
-    print(f'fleet checkout: {FLEET}')
+    print(f'fleet checkout: {FLEET}' + (f' (Fleet 5: fleet5 variants; {unsupported} shapes without one left out)' if FLEET5 else ''))
     print(f'routes indexed: {len(routes)}  request structs: {len(structs)}  shape variants checked: {checked}')
     if not problems:
         print('OK — every shape routes to a registered GET endpoint and sends only parameters it decodes.')

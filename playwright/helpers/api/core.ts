@@ -66,11 +66,37 @@ export async function expectOk(res: APIResponse, what: string): Promise<void> {
  * One line that says why a request failed, safe for a log or a report. A
  * Playwright request error carries a call log listing the request's headers,
  * the bearer token among them: only the first line is kept, and an address is
- * cut to its path, as in {@link expectOk}.
+ * cut to its path, as in {@link expectOk}. When the lines below it hold Fleet's
+ * JSON answer, as {@link expectOk}'s message does, Fleet's reasons and the
+ * answer's `uuid` are appended: a 422 "The request could not be processed."
+ * stands for a database error Fleet logs in full under that uuid, so the uuid is
+ * how its server log is searched.
  */
 export function failureSummary(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return message.split('\n')[0].replace(/https?:\/\/[^/\s]+/g, '');
+  const [first, ...rest] = message.split('\n');
+  const line = first.replace(/https?:\/\/[^/\s]+/g, '');
+  const answer = fleetAnswerSummary(rest.join('\n'));
+  return answer ? `${line} — ${answer}` : line;
+}
+
+/**
+ * Fleet's error reasons and uuid, read from its JSON answer by pattern rather
+ * than parsed, since {@link expectOk} cuts a long answer short. '' when the text
+ * holds neither.
+ */
+function fleetAnswerSummary(text: string): string {
+  const reasons = [...text.matchAll(/"reason":\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => {
+    try {
+      return JSON.parse(`"${m[1]}"`) as string;
+    } catch {
+      return m[1];
+    }
+  });
+  const uuid = /"uuid":\s*"([0-9a-fA-F-]{8,})"/.exec(text)?.[1];
+  const said = [...new Set(reasons)].join('; ');
+  if (!uuid) return said;
+  return said ? `${said} (uuid ${uuid})` : `uuid ${uuid}`;
 }
 
 /**

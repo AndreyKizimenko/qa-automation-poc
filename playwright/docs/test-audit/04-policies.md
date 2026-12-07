@@ -108,11 +108,14 @@ policy live on the three real VMs (POL-42).
    - ✅ *(UI)* `<h1>` = name, `.policy-details-page__policy-description` = description, DataSet **Resolve** = resolution (`PolicyDetailsPage.expectValues`). **Platforms and SQL are not asserted here.**
    - ✅ *(UI)* **Show query**, **Run policy**, **Edit policy** buttons are visible.
 9. ☐ Click **Policies** in the navbar, then load the list afresh (`policiesList.goto`), re-select the scope,
-   type the policy name in **Search by name**. The full load is load-bearing: the navbar lands on a list React
-   Query serves from its cache for 5 s after the last fetch (`staleTime: 5000`, `ManagePoliciesPage.tsx`) and never
-   refetches on its own, so a list fetched empty just before the create — the run starts with no global
-   policies — stays "No policies apply to all fleets" with the search box disabled (branch run 37873060103,
-   both tiers, first attempt).
+   type the policy name in **Search by name**. The full load is load-bearing on All fleets (and free's one
+   list): within 5 s of that list's last fetch, not of the save, React Query serves it from its cache
+   (`staleTime: 5000`, `ManagePoliciesPage.tsx`), and the test gets back from the create that fast. Any
+   cached copy lacks the new row, not only an empty one; empty, as the run starts, it read "No policies
+   apply to all fleets" with the search box disabled (branch run 37873060103, both tiers, first attempt).
+   Workstations' list (`fleetId` + `mergeInherited`) has no stale time and refetches on mount; the load
+   stays there too so both scopes take one path. No person gets through the create in 5 s, so Fleet
+   closed fleetdm/fleet#55251 as not planned.
    - ✅ *(UI)* A table row containing the name is visible (`DataTable.rowWith`).
 
 **Assessment**

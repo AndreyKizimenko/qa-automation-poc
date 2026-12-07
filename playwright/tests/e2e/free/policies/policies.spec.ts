@@ -47,14 +47,11 @@ test.describe('Policies CRUD', () => {
     await expect(policyDetails.editButton).toBeVisible();
 
     await policyDetails.navbar.goToPolicies();
-    // The navbar lands on a list React Query serves from its cache for 5 s
-    // after the last fetch (`staleTime: 5000` in ManagePoliciesPage), and never
-    // refetches on its own. A list fetched empty just before the create — the
-    // run starts with no global policies — therefore stays "No policies yet",
-    // with the search box disabled, until a full page load. The load below is
-    // that; the row assertion is on the list as the server has it.
-    // TODO(fleetdm/fleet#55251): once the list shows a scope's first policy
-    // without a reload, search the list the navbar lands on instead.
+    // Load the list afresh before searching. Within 5 s of the list's last
+    // fetch the navbar shows React Query's cached copy (`staleTime: 5000` in
+    // ManagePoliciesPage), and the test gets back that fast, so the copy lacks
+    // the new policy. No person creates a policy in 5 s: this is the test's
+    // speed, not a Fleet bug (fleetdm/fleet#55251, closed as not planned).
     await policiesList.goto();
     await policiesList.search.fill(policyName);
     await expect(policiesList.table.rowWith(policyName)).toBeVisible();

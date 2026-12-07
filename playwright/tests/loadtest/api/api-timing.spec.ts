@@ -16,9 +16,18 @@
  * Runs against the loadtest instance only (`npm run test:loadtest:api`). Knobs,
  * all env vars: API_SAMPLES (or API_SAMPLES_P0/P1/P2), API_PRIORITY=P0[,P1],
  * API_SCOPE=fleet|global|both, API_SHAPE=<id substring>, API_REQUEST_TIMEOUT_MS,
- * API_BUDGET_MS, API_SHAPE_BUDGET_MS. `-g <family>` runs one family.
+ * API_BUDGET_MS, API_SHAPE_BUDGET_MS, API_HEAVY=1. `-g <family>` runs one family.
+ *
+ * Shapes marked `heavy` in `shapes.ts` can take the instance down, so they are
+ * left out unless API_HEAVY=1; then a `heavy` test samples them after every
+ * family, one at a time with HEAVY_GAP_MS between requests (`-g heavy` for
+ * just those). They keep their own family and id in the results.
+ *
+ * Fleet 5 removed some 4.x routes and parameters (410 / 422). When `version`
+ * says 5 or later, a shape with a `fleet5` variant sends that instead, under
+ * the same id, or is skipped when Fleet 5 has no equivalent.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type TestInfo } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getApiToken } from '@helpers/api';
@@ -27,14 +36,19 @@ import {
   annotate,
   configFromEnv,
   expandShapes,
+  fleetMajor,
   fmtMs,
   sampleFamily,
   type RunMeta,
+  type Shape,
 } from '@helpers/perf-api';
 import { FAMILIES, SHAPES } from './shapes';
 import { resolveIds, type Resolution } from './resolve';
 
 const cfg = configFromEnv();
+// The client already sends one request at a time; a heavy request keeps a
+// task's memory up for about a minute after it answers, so the next one waits.
+const HEAVY_GAP_MS = 60_000;
 let meta: RunMeta;
 let resolution: Resolution;
 
@@ -75,38 +89,54 @@ test.beforeAll(async () => {
   };
 
   console.log(`\nAPI timing against ${meta.fleetUrl} (${meta.fleetVersion}), fleet ${fleetId}`);
+  const fleet5 = (fleetMajor(meta.fleetVersion) ?? 0) >= 5;
+  console.log(`routes: Fleet ${fleet5 ? '5' : '4'} (${SHAPES.filter((s) => s.fleet5).length} shapes have a Fleet 5 variant)`);
   console.log(`samples P0/P1/P2 = ${cfg.samplesByPriority.P0}/${cfg.samplesByPriority.P1}/${cfg.samplesByPriority.P2}, budget ${fmtMs(cfg.budgetMs)}, request cap ${fmtMs(cfg.timeoutMs)}, shape cap ${fmtMs(cfg.shapeBudgetMs)}, scope ${cfg.scope}, priorities ${cfg.priorities.join(',')}`);
   console.log(`counts: ${Object.entries(resolution.counts).map(([k, v]) => `${k}=${v ?? 'n/a'}`).join(' ')}`);
   const missing = Object.entries(resolution.missing);
   if (missing.length) console.log(`unresolved: ${missing.map(([k, v]) => `${k} (${v})`).join('; ')}`);
+  const heavy = SHAPES.filter((s) => s.heavy).map((s) => s.id);
+  console.log(cfg.heavy
+    ? `heavy: ${heavy.length} shapes sampled last, ${HEAVY_GAP_MS / 1000} s apart`
+    : `heavy: ${heavy.length} shapes left out (API_HEAVY=1 to include): ${heavy.join(', ')}`);
 });
+
+async function runFamily(name: string, shapes: Shape[], testInfo: TestInfo, gapMs = 0): Promise<void> {
+  const results = expandShapes(shapes, resolution.resolved, resolution.missing, cfg, resolution.version);
+  const runnable = results.filter((r) => !r.skipReason).length;
+  console.log(`\n── ${name}: ${runnable} shapes to sample, ${results.length - runnable} skipped ──`);
+
+  await sampleFamily(results, cfg, (line) => console.log(`  ${line}`), gapMs);
+
+  annotate(testInfo, results);
+  fs.mkdirSync(API_RESULTS_DIR, { recursive: true });
+  fs.writeFileSync(
+    path.join(API_RESULTS_DIR, `${name}.json`),
+    JSON.stringify({ meta: { ...meta, families: [name] }, results }, null, 2),
+  );
+
+  for (const r of results) {
+    if (r.severity !== 'error' && r.severity !== 'broken') continue;
+    const failing = r.samples.find((s) => !(s.status >= 200 && s.status < 300));
+    expect.soft(
+      r.severity,
+      `${r.key} — ${r.ok}/${r.samples.length} samples succeeded; first failure: HTTP ${failing?.status || 'timeout'}${failing?.uuid ? ` uuid=${failing.uuid}` : ''}${failing?.error ? ` ${failing.error}` : ''} — ${r.url}`,
+    ).not.toMatch(/^(error|broken)$/);
+  }
+}
 
 test.describe('Loadtest • API timing', () => {
   for (const family of FAMILIES) {
     // Playwright requires a destructuring pattern as the first argument even
     // when no fixture is used; the shapes are sampled with Node's fetch.
     test(family, async ({}, testInfo) => {
-      const results = expandShapes(SHAPES.filter((s) => s.family === family), resolution.resolved, resolution.missing, cfg);
-      const runnable = results.filter((r) => !r.skipReason).length;
-      console.log(`\n── ${family}: ${runnable} shapes to sample, ${results.length - runnable} skipped ──`);
+      await runFamily(family, SHAPES.filter((s) => s.family === family && !s.heavy), testInfo);
+    });
+  }
 
-      await sampleFamily(results, cfg, (line) => console.log(`  ${line}`));
-
-      annotate(testInfo, results);
-      fs.mkdirSync(API_RESULTS_DIR, { recursive: true });
-      fs.writeFileSync(
-        path.join(API_RESULTS_DIR, `${family}.json`),
-        JSON.stringify({ meta: { ...meta, families: [family] }, results }, null, 2),
-      );
-
-      for (const r of results) {
-        if (r.severity !== 'error' && r.severity !== 'broken') continue;
-        const failing = r.samples.find((s) => !(s.status >= 200 && s.status < 300));
-        expect.soft(
-          r.severity,
-          `${r.key} — ${r.ok}/${r.samples.length} samples succeeded; first failure: HTTP ${failing?.status || 'timeout'}${failing?.uuid ? ` uuid=${failing.uuid}` : ''}${failing?.error ? ` ${failing.error}` : ''} — ${r.url}`,
-        ).not.toMatch(/^(error|broken)$/);
-      }
+  if (cfg.heavy) {
+    test('heavy', async ({}, testInfo) => {
+      await runFamily('heavy', SHAPES.filter((s) => s.heavy), testInfo, HEAVY_GAP_MS);
     });
   }
 });
