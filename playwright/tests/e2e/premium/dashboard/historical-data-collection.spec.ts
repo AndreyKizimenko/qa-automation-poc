@@ -1,15 +1,16 @@
 /**
  * Premium • Dashboard • turning a fleet's historical data collection off.
  *
- * The write half of the dashboard's chart card. `fleet-scoped-cards.spec`
- * covers what the card shows while collection is on; this covers the two
+ * The write half of the dashboard's chart cards. `fleet-scoped-cards.spec`
+ * covers what the cards show while collection is on; this covers the two
  * checkboxes an admin can tick to turn it off, one dataset at a time, and what
- * the card becomes when they do — the "Data collection is disabled" panel with
- * a "Turn on" button leading back to the switch that caused it.
+ * that dataset's card becomes when they do — the "Data collection is disabled"
+ * panel with a "Turn on" button leading back to the switch that caused it,
+ * while the card beside it goes on charting.
  *
  * Premium-only: the checkboxes live on a fleet's Settings tab and free has no
  * fleets. Free's half of this surface — the deployment-wide switches and the
- * single-dataset chart they drive — is in
+ * one chart they drive — is in
  * `tests/e2e/free/dashboard/historical-data-collection.spec.ts`.
  *
  * **This spec creates and deletes its own fleet, which `playwright/CLAUDE.md`
@@ -47,36 +48,38 @@ import { getFleetHistoricalData, getGlobalHistoricalData } from '@helpers/api';
 import { TeamSettingsPage } from '@pages';
 
 /**
- * Runs `action` and waits for the chart request it triggers.
+ * Runs `action` and waits for the chart requests it triggers, one per metric.
  *
- * The card renders from that response, and `/charts/cve` takes upwards of ten
- * seconds on the QA instances — longer than the suite's assertion timeout — so
- * asserting on cells without this races the fetch and fails as an empty chart.
- * `metric` is the API's name for the dataset: `uptime` for "Hosts online",
+ * Each card renders from its own response, and `/charts/cve` takes up to
+ * eleven seconds on the QA instances — about the suite's assertion timeout —
+ * so asserting on a chart without this races the fetch and fails as an empty
+ * card. A metric is the API's name for a dataset: `uptime` for "Hosts online",
  * `cve` for "Vulnerability exposure".
  *
- * Only call this for a dataset whose collection is **on**. ChartCard gates the
- * query on collection being enabled, so a disabled dataset issues no request at
- * all and there would be nothing to wait for.
+ * Only name a dataset whose collection is **on**. ChartCard gates the query on
+ * collection being enabled, so a disabled dataset issues no request at all and
+ * there would be nothing to wait for.
  */
-async function withChartResponse(
+async function withChartResponses(
   page: Page,
-  metric: 'uptime' | 'cve',
+  metrics: Array<'uptime' | 'cve'>,
   fleetId: number,
   action: () => Promise<void>,
 ): Promise<void> {
-  const response = page.waitForResponse(
-    (res) =>
-      res.url().includes(`/charts/${metric}`) &&
-      res.url().includes(`fleet_id=${fleetId}`) &&
-      res.status() === 200,
-    // The project leaves `actionTimeout` unset, which makes page waits
-    // unbounded — without this a chart request that never lands burns the whole
-    // test budget instead of failing where it broke.
-    { timeout: 60_000 },
+  const responses = metrics.map((metric) =>
+    page.waitForResponse(
+      (res) =>
+        res.url().includes(`/charts/${metric}`) &&
+        res.url().includes(`fleet_id=${fleetId}`) &&
+        res.status() === 200,
+      // The project leaves `actionTimeout` unset, which makes page waits
+      // unbounded — without this a chart request that never lands burns the
+      // whole test budget instead of failing where it broke.
+      { timeout: 60_000 },
+    ),
   );
   await action();
-  await response;
+  await Promise.all(responses);
 }
 
 test.describe('Premium • Dashboard • historical data collection', () => {
@@ -86,9 +89,9 @@ test.describe('Premium • Dashboard • historical data collection', () => {
     request,
     throwawayFleet,
   }) => {
-    // Three fleet-settings saves, two of them behind a confirmation, four
-    // dashboard loads, and three waits on `/charts/cve`, which takes upwards of
-    // ten seconds a call.
+    // Three fleet-settings saves, two of them behind a confirmation, and four
+    // dashboard loads, three of which wait on `/charts/cve`, up to eleven
+    // seconds a call.
     test.setTimeout(180_000);
 
     const globalHistorical = await getGlobalHistoricalData(request);
@@ -101,21 +104,20 @@ test.describe('Premium • Dashboard • historical data collection', () => {
     // Before the first page load, so the fleet dropdown lists it.
     const fleet = await throwawayFleet('historical-data');
 
-      // A fleet this new has no hosts and no history, so its chart is a grid of
-    // "No data" cells. The grid's presence, not its values, is the signal
-    // that the dataset is still being collected.
-    await withChartResponse(page, 'uptime', fleet.id, () =>
+    const { hostsOnline, exposure } = dashboard;
+
+    // A fleet this new has no hosts and no history, so Hosts online is a grid
+    // of "No data" cells and the exposure line lies flat at zero. Each chart
+    // being drawn at all, not its values, is the signal that its dataset is
+    // still being collected.
+    await withChartResponses(page, ['uptime', 'cve'], fleet.id, () =>
       dashboard.goto({ fleetId: fleet.id }),
     );
     await dashboard.teamDropdown.selectByLabel(fleet.name);
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCells.first()).toBeVisible();
-
-    await withChartResponse(page, 'cve', fleet.id, () =>
-      dashboard.selectChartDataset('Vulnerability exposure'),
-    );
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCells.first()).toBeVisible();
+    await expect(hostsOnline.disabledPanel).toHaveCount(0);
+    await expect(hostsOnline.cells.first()).toBeVisible();
+    await expect(exposure.disabledPanel).toHaveCount(0);
+    await expect(exposure.plot).toBeVisible();
 
     // Hosts online off, vulnerability exposure untouched.
     await teamSettings.goto(fleet.id);
@@ -136,27 +138,21 @@ test.describe('Premium • Dashboard • historical data collection', () => {
       vulnerabilities: true,
     });
 
-    // One dataset collapses, the other keeps charting: the switches are
+    // One card collapses, the one beside it keeps charting: the switches are
     // independent, which toggling both at once could never show.
-    await dashboard.goto({ fleetId: fleet.id });
+    await withChartResponses(page, ['cve'], fleet.id, () =>
+      dashboard.goto({ fleetId: fleet.id }),
+    );
     await dashboard.teamDropdown.selectByLabel(fleet.name);
-    await dashboard.selectChartDataset('Hosts online');
-    await expect(dashboard.dataCollectionDisabledHeading).toBeVisible();
-    await expect(dashboard.dataCollectionDisabledPanel).toContainText(
-      'to see data for this fleet',
-    );
-    await expect(dashboard.chartCells).toHaveCount(0);
-
-    await withChartResponse(page, 'cve', fleet.id, () =>
-      dashboard.selectChartDataset('Vulnerability exposure'),
-    );
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCells.first()).toBeVisible();
+    await expect(hostsOnline.disabledHeading).toBeVisible();
+    await expect(hostsOnline.disabledPanel).toContainText('to see data for this fleet');
+    await expect(hostsOnline.cells).toHaveCount(0);
+    await expect(exposure.disabledPanel).toHaveCount(0);
+    await expect(exposure.plot).toBeVisible();
 
     // "Turn on" is the card's way back — it routes to the fleet's settings,
     // where the switch that emptied the card lives.
-    await dashboard.selectChartDataset('Hosts online');
-    await dashboard.chartTurnOnButton.click();
+    await hostsOnline.turnOnButton.click();
     await expect(page).toHaveURL(
       new RegExp(`/settings/fleets/settings\\?fleet_id=${fleet.id}`),
     );
@@ -185,14 +181,13 @@ test.describe('Premium • Dashboard • historical data collection', () => {
     // straight from the fleet's config.
     await dashboard.goto({ fleetId: fleet.id });
     await dashboard.teamDropdown.selectByLabel(fleet.name);
-    for (const dataset of ['Hosts online', 'Vulnerability exposure'] as const) {
-      await dashboard.selectChartDataset(dataset);
-      await expect(dashboard.dataCollectionDisabledHeading).toBeVisible();
-      await expect(dashboard.chartCells).toHaveCount(0);
-    }
+    await expect(hostsOnline.disabledHeading).toBeVisible();
+    await expect(hostsOnline.cells).toHaveCount(0);
+    await expect(exposure.disabledHeading).toBeVisible();
+    await expect(exposure.plot).toHaveCount(0);
 
     // Re-enabling needs no confirmation — nothing is deleted on the way back.
-    await dashboard.chartTurnOnButton.click();
+    await exposure.turnOnButton.click();
     await expect(teamSettings.retentionSectionHeading).toBeVisible();
     await teamSettings.setHistoricalDataDisabled('hostsOnline', false);
     await teamSettings.setHistoricalDataDisabled('vulnerabilities', false);
@@ -210,17 +205,13 @@ test.describe('Premium • Dashboard • historical data collection', () => {
     // is what makes this meaningful: ChartCard holds every dataset for five
     // minutes, so a chart "restored" without reloading could be the copy
     // fetched before anything was turned off.
-    await withChartResponse(page, 'uptime', fleet.id, () =>
+    await withChartResponses(page, ['uptime', 'cve'], fleet.id, () =>
       dashboard.goto({ fleetId: fleet.id }),
     );
     await dashboard.teamDropdown.selectByLabel(fleet.name);
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCells.first()).toBeVisible();
-
-    await withChartResponse(page, 'cve', fleet.id, () =>
-      dashboard.selectChartDataset('Vulnerability exposure'),
-    );
-    await expect(dashboard.dataCollectionDisabledPanel).toHaveCount(0);
-    await expect(dashboard.chartCells.first()).toBeVisible();
+    await expect(hostsOnline.disabledPanel).toHaveCount(0);
+    await expect(hostsOnline.cells.first()).toBeVisible();
+    await expect(exposure.disabledPanel).toHaveCount(0);
+    await expect(exposure.plot).toBeVisible();
   });
 });

@@ -332,7 +332,7 @@ current run against up to 3 previous runs:
 ───────────────────────────────────────────────────────────────────────
  Section    Page              Current       prev-1      prev-2      prev-3
 ───────────────────────────────────────────────────────────────────────
- Dashboard  Platform cards    1.539s        1.655s      1.602s      1.580s
+ Dashboard  Hosts enrolled    1.539s        1.655s      1.602s      1.580s
             Software block    0.873s        0.881s      0.884s      0.880s
             Activity block    1.400s        0.367s      0.370s      0.365s
  Hosts      Hosts list        1.436s        1.420s      1.415s      1.430s

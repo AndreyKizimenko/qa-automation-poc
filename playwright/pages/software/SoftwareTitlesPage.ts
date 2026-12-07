@@ -103,6 +103,28 @@ export class SoftwareTitlesPage {
     await expect(this.table.rowOrEmpty()).toBeVisible();
   }
 
+  /**
+   * Runs `action`, which must land on the inventory with its Vulnerable
+   * software filter on, and waits until the list's request has been answered.
+   *
+   * TODO(fleetdm/fleet#58928): a test that arrives here from the dashboard
+   * waits for this response, not for the suite's 10 s. Leaving the dashboard
+   * inside the app doesn't stop its exposure chart's requests, so on premium
+   * the server is still answering them while it builds this list, which then
+   * takes 5 s instead of 2, and over 20 with other workers on the dashboard.
+   */
+  async vulnerableListRequestedBy(action: () => Promise<void>): Promise<void> {
+    const listed = this.page.waitForResponse(
+      (res) =>
+        res.url().includes('/software/titles') &&
+        res.url().includes('vulnerable=true') &&
+        res.status() === 200,
+      { timeout: 60_000 },
+    );
+    await action();
+    await listed;
+  }
+
   async searchByName(name: string): Promise<void> {
     await this.search.fill(name);
     await expect(this.table.firstRow).toBeVisible();
