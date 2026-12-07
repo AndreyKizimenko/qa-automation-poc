@@ -63,9 +63,10 @@ Contents: Locators and UI state · Waiting · Data and state · API helpers · T
   one doesn't.
 - **Leaving a page inside the app leaves its requests running.** A link, a tab or the command palette doesn't
   cancel what the page asked for, and the server goes on answering. Premium's dashboard asks for its
-  Vulnerability exposure chart twice (Fleet's default filter, then the org's), 3 to 11 seconds each, so a page
-  with a heavy list reached from it is slow by that much: wait for that list's response, not for 10 s
-  (`shared/command-palette/search-and-navigate.spec.ts`). A chart is read after its `/charts/<metric>`
+  Vulnerability exposure chart on every load: about 3 s of server work with the Critical default the min
+  config declares, 11 s with a CVSS floor of 7 or 8, and twice wherever the org's default differs from Fleet's
+  own (once before the config arrives, with Fleet's). A page with a heavy list reached from it is slow by that
+  much: wait for that list's response, not for 10 s (`SoftwareTitlesPage.vulnerableListRequestedBy`). A chart is read after its `/charts/<metric>`
   response, and a fleet's exposure chart is opened by URL: picked in the dropdown from All fleets, the card
   asks once with All fleets' filters before it asks with the fleet's.
 - **An action on a missing locator waits forever.** `click`, `fill`, `innerText` and `getAttribute` have no

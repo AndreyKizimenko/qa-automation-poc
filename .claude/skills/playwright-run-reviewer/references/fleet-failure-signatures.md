@@ -340,10 +340,12 @@ Each of these looked like something else at first.
   at `DashboardPage.goto`, 135 did not run).
 - **A heavy list or a host page slow or timing out on premium while other workers are on the dashboard**, or
   `GET /charts/cve` still pending when a wait gives up. The dashboard's Vulnerability exposure chart costs the
-  server 3 to 11 seconds a request, it asks twice a load (Fleet's default filter, then the org's in
-  `features.vulnerability_exposure_historical_reporting`), and leaving the page inside the app doesn't cancel
-  either. Beside them `GET /software/titles?vulnerable=true` went from 2.3 s to 5, and to 20–25 s with four workers
-  (2026-12-07, `150066a959`). Known as fleetdm/fleet#58928, so no new issue → `infra-env` for the test that
+  server about 3 s a request at Critical and 11 s with a CVSS floor of 7 or 8, it asks twice a load when the org's
+  default in `features.vulnerability_exposure_historical_reporting` differs from Fleet's own (Fleet's first, then
+  the org's), and leaving the page inside the app cancels neither. Premium's min config declares Fleet's default
+  for that reason, so check what the instance holds (`GET /config`): a floor below 9 means a chain stopped before
+  apply-min. With a floor of 8, `GET /software/titles?vulnerable=true` beside the chart went from 2.3 s to 5, and
+  to 20–25 s with four workers (2026-12-07, `150066a959`). Known as fleetdm/fleet#58928, so no new issue → `infra-env` for the test that
   timed out, one row for the window; look at what the other workers were running (`run_timeline.py`). Before
   `150066a959` the request ran to Fleet's 30 s chart limit and answered 422 `this chart took too long to load`;
   a 422 doesn't trip the page-health fixture.

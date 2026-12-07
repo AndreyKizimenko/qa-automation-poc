@@ -27,8 +27,10 @@ Counts prove that an apply creates and deletes. **Values** prove that it updates
 (omitted keys aren't reset) makes the more important half, so most settings sections the baseline declares have
 one changed value here: `org_name` (`Premium QA Automation (min)`), `fleet_desktop.transparency_url`,
 `activity_expiry_settings.activity_expiry_window` (31), every webhook's destination path (`/fleet-min/…`),
-`features.additional_queries` (one query instead of two), `vulnerability_exposure_historical_reporting.cvss_min`
-(8), `controls.macos_migration.webhook_url` (`/fleet-min/`), the inline policy's query and the label-scoped
+`features.additional_queries` (one query instead of two), `vulnerability_exposure_historical_reporting`
+(Fleet's own default spelled out, every category at CVSS 9 to 10, where the baseline charts OS and browsers from 7:
+the suites run against this apply, and the dashboard's chart costs the server 3 s there instead of 11),
+`controls.macos_migration.webhook_url` (`/fleet-min/`), the inline policy's query and the label-scoped
 policy's `critical`, and the inline reports' `interval` and `logging`. The `gitops` block, the ABM and Windows
 default fleets, the other global MDM flags and the Pilot hosts label are identical in both: the gitops-mode
 specs read the repository URL, a flipped MDM flag would change how real hosts enroll, and the label is referenced.
