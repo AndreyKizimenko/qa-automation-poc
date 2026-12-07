@@ -21,6 +21,12 @@
  * state only ("UI edits are not saved"), so the applied filter is gone on
  * reload — which the last case asserts rather than cleans up.
  *
+ * **The software card's links carry the fleet too** (the second describe). What
+ * the "Vulnerable software" card lists and how it pages is the same in every
+ * scope and is covered once, in `shared/dashboard/vulnerable-software.spec.ts`;
+ * here a row and "View all software" are followed from the fleet's dashboard to
+ * pages that are still on the fleet.
+ *
  * Not covered here: the per-fleet "disable historical reporting" settings that
  * swap a chart for its "Data collection is disabled" state. That is a config
  * write, in `historical-data-collection.spec.ts`.
@@ -142,5 +148,62 @@ test.describe('Premium • Dashboard • fleet-scoped chart card', () => {
     await dashboard.page.reload();
     await expect(chart.heading).toBeVisible();
     await expect(chart.filteredPill).toHaveCount(0);
+  });
+});
+
+test.describe('Premium • Dashboard • fleet-scoped software card', () => {
+  test('a row opens the hosts on the fleet that run that version', async ({
+    dashboard,
+    hostsList,
+    vmsFleetId,
+  }) => {
+    const { versions } = await dashboard.softwarePageRequestedBy(
+      async () => {
+        await dashboard.goto({ fleetId: vmsFleetId });
+        await dashboard.teamDropdown.selectByLabel(FLEET);
+      },
+      { fleetId: vmsFleetId },
+    );
+    const [version] = versions;
+    expect(version, 'the VMs fleet reports no vulnerable software version').toBeDefined();
+    await expect(dashboard.softwareRow(version)).toBeVisible();
+
+    const hostsListed = dashboard.page.waitForResponse(
+      (res) =>
+        res.url().includes('/fleet/hosts?') &&
+        res.url().includes(`software_version_id=${version.id}`) &&
+        res.status() === 200,
+      { timeout: 60_000 },
+    );
+    await dashboard.softwareRow(version).click();
+
+    // The version's id and the fleet's, both in the URL the row pushed.
+    await expect(dashboard.page).toHaveURL(
+      new RegExp(`[?&]software_version_id=${version.id}(&|$)`),
+    );
+    await expect(dashboard.page).toHaveURL(new RegExp(`[?&]fleet_id=${vmsFleetId}(&|$)`));
+    await hostsListed;
+    await expect(hostsList.teamDropdown.currentValue).toHaveText(FLEET);
+    await expect(hostsList.filterPill).toContainText(version.version);
+    await expect(hostsList.table.firstRowWithLink).toBeVisible();
+  });
+
+  test('"View all software" opens the fleet\'s inventory with its vulnerable filter on', async ({
+    dashboard,
+    softwareTitles,
+    vmsFleetId,
+  }) => {
+    await dashboard.goto({ fleetId: vmsFleetId });
+    await dashboard.teamDropdown.selectByLabel(FLEET);
+    await expect(dashboard.viewAllSoftwareButton).toBeVisible();
+
+    await softwareTitles.vulnerableListRequestedBy(() => dashboard.viewAllSoftwareButton.click());
+
+    await expect(dashboard.page).toHaveURL(/\/software\/inventory\?(.*&)?vulnerable=true(&|$)/);
+    await expect(dashboard.page).toHaveURL(new RegExp(`[?&]fleet_id=${vmsFleetId}(&|$)`));
+    await expect(softwareTitles.teamDropdown.currentValue).toHaveText(FLEET);
+    // The button reads "Add filters" until a filter is on: the one the link carried.
+    await expect(softwareTitles.filter.openButton).toHaveText('Filtered');
+    await expect(softwareTitles.table.firstRow).toBeVisible();
   });
 });

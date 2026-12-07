@@ -1,4 +1,4 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { Page, Locator, Response, expect } from '@playwright/test';
 import { Navbar } from './components/Navbar';
 import { TeamDropdown } from './components/TeamDropdown';
 import { MdmCommandDetailsModal } from './components/MdmCommandDetailsModal';
@@ -20,8 +20,8 @@ import { MdmCommandDetailsModal } from './components/MdmCommandDetailsModal';
  *
  * **The page arrives invisible.** Fleet holds the content at `opacity: 0` with
  * no pointer events until its first requests go quiet, three seconds at most
- * (on premium's All fleets the exposure chart outlasts that, so it is always
- * the three), then fades the cards in row by row. Playwright calls an element
+ * (on premium the exposure chart's request usually outlasts that), then fades
+ * the cards in row by row. Playwright calls an element
  * at `opacity: 0` visible and a click waits for pointer events, so nothing here
  * waits on the entrance. A full-page screenshot replays it and catches the
  * cards transparent; a viewport one doesn't.
@@ -49,6 +49,20 @@ export type RetiredDashboardPlatform =
 
 /** The dashboard's two history charts, by heading. */
 export type DashboardChartTitle = 'Hosts online' | 'Vulnerability exposure';
+
+/** A row of the "Vulnerable software" card, as `GET /software/versions` returns it. */
+export interface DashboardSoftwareVersion {
+  id: number;
+  name: string;
+  version: string;
+  hosts_count: number;
+}
+
+/** One page of the "Vulnerable software" card: its rows in order, of `count` versions in all. */
+export interface DashboardSoftwarePage {
+  versions: DashboardSoftwareVersion[];
+  count: number;
+}
 
 /** The activity feed's date filter (`ActivityFeedFilters`' DATE_FILTER_OPTIONS). */
 export type ActivityDateFilter =
@@ -194,9 +208,13 @@ export class DashboardPage {
   // "Vulnerable software" — hidden while a scope has no software at all.
   readonly softwareHeading: Locator;
   readonly softwareCard: Locator;
-  /** The first of the card's data rows, four to a page. */
+  /** The card's data rows, four to a page. Clicking one opens the hosts running that version. */
+  readonly softwareRows: Locator;
   readonly firstSoftwareRow: Locator;
   readonly firstSoftwareNameCell: Locator;
+  /** "1–4 of 815": the rows shown, of every vulnerable version in scope. */
+  readonly softwareRange: Locator;
+  readonly viewAllSoftwareButton: Locator;
 
   readonly activityHeading: Locator;
   readonly activityFeedCard: Locator;
@@ -253,8 +271,14 @@ export class DashboardPage {
     this.softwareCard = page
       .locator('.dashboard-page__grid-card')
       .filter({ has: this.softwareHeading });
-    this.firstSoftwareRow = this.softwareCard.locator('tbody tr').first();
+    // The header row is a row too, so the data rows are the table body's.
+    this.softwareRows = this.softwareCard.locator('tbody').getByRole('row');
+    this.firstSoftwareRow = this.softwareRows.first();
     this.firstSoftwareNameCell = this.firstSoftwareRow.locator('td').first();
+    this.softwareRange = this.softwareCard.getByText(/^\d[\d,]*–\d[\d,]* of \d[\d,]*$/);
+    this.viewAllSoftwareButton = this.softwareCard.getByRole('button', {
+      name: 'View all software',
+    });
 
     this.activityHeading = page.getByRole('heading', { name: 'Activity' });
 
@@ -349,6 +373,66 @@ export class DashboardPage {
   /** A dashboard card by its heading ("Hosts enrolled", "Mobile device management (MDM)", …). */
   cardHeading(name: string): Locator {
     return this.page.getByRole('heading', { name, level: 2, exact: true });
+  }
+
+  /**
+   * The software card's row for one version. A row's accessible name is its
+   * cells in order, "<name> <version> <hosts>" (the fourth holds only an icon),
+   * so the three values the API returned are what find it.
+   */
+  softwareRow({ name, version, hosts_count }: DashboardSoftwareVersion): Locator {
+    return this.softwareCard.getByRole('row', {
+      name: `${name} ${version} ${hosts_count}`,
+      exact: true,
+    });
+  }
+
+  /**
+   * A page of the software card, by its number. The card pages by number
+   * ("Page 2"), where the activity feed keeps Previous and Next; the name is
+   * matched whole, since "Page 2" is also the start of "Page 204".
+   */
+  softwarePageButton(pageNumber: number): Locator {
+    return this.softwareCard.getByRole('button', { name: `Page ${pageNumber}`, exact: true });
+  }
+
+  /**
+   * Runs `action` and returns the page of vulnerable versions the software card
+   * then asks the API for: `pageIndex` counts from 0, and `fleetId` is the scope
+   * the dashboard is in (none on All fleets and on free).
+   *
+   * The card draws these rows, so a spec compares the card with them instead of
+   * naming a title: which versions lead changes with the simulations' daily
+   * refresh. Compare them as a set ({@link softwareRow}): the card sorts its
+   * page again, and versions tied on host count come out in the reverse of the
+   * API's order. The wait is on the response and long, because on premium the
+   * server answers it beside the exposure chart's requests.
+   */
+  async softwarePageRequestedBy(
+    action: () => Promise<void>,
+    opts: { pageIndex?: number; fleetId?: number } = {},
+  ): Promise<DashboardSoftwarePage> {
+    const pageIndex = opts.pageIndex ?? 0;
+    const requested = this.page.waitForResponse(
+      (res: Response) => {
+        const url = new URL(res.url());
+        return (
+          url.pathname.endsWith('/software/versions') &&
+          url.searchParams.get('vulnerable') === 'true' &&
+          url.searchParams.get('per_page') === '4' &&
+          url.searchParams.get('page') === String(pageIndex) &&
+          url.searchParams.get('fleet_id') === (opts.fleetId === undefined ? null : String(opts.fleetId)) &&
+          res.status() === 200
+        );
+      },
+      { timeout: 60_000 },
+    );
+    await action();
+    const body = (await (await requested).json()) as {
+      software: DashboardSoftwareVersion[] | null;
+      count: number;
+    };
+    return { versions: body.software ?? [], count: body.count };
   }
 
   /** Opens a chart's "Settings" filter modal. */

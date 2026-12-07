@@ -68,6 +68,8 @@ export type {
   ActivitySort,
   DashboardChartTitle,
   DashboardPlatformLabel,
+  DashboardSoftwarePage,
+  DashboardSoftwareVersion,
   RetiredDashboardPlatform,
 } from './DashboardPage';
 

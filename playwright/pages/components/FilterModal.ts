@@ -39,7 +39,7 @@ export class FilterModal {
   constructor(page: Page) {
     this.page = page;
     this.modal = page.locator('.software-filters-modal');
-    // Button text toggles between "Add filters" and "1 filter" depending on state
+    // The button reads "Add filters" until a filter is on, then "Filtered".
     this.openButton = page.getByRole('button', { name: /filter/i });
     // Fleet's Slider renders a <button role="switch"> beside a label <span> it
     // doesn't associate, and only premium's "AI tools" switch carries an
