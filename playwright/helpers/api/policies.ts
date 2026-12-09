@@ -226,6 +226,7 @@ export interface FleetPolicyFields {
   continuous_automations_enabled?: boolean;
   /** `patch` ties the policy to the Fleet-maintained app `software_title_id` names. */
   type?: 'dynamic' | 'patch';
+  force_patch?: boolean;
   patch_when_closed?: boolean;
   notify_before_patching?: boolean;
   patch_deadline?: boolean;
@@ -245,6 +246,12 @@ export interface FleetPolicy {
   /** Its automation, or null. */
   automationType: PolicyAutomationType | null;
   continuousAutomationsEnabled: boolean;
+  /**
+   * A patch policy that installs the patch even while the app is open. Fleet
+   * doesn't store it: it reports it for a patch policy that installs, when no
+   * other patch option is on.
+   */
+  forcePatch: boolean;
   patchWhenClosed: boolean;
   notifyBeforePatching: boolean;
   patchDeadline: boolean;
@@ -266,6 +273,7 @@ interface RawFleetPolicy {
   type?: string;
   automation_type?: PolicyAutomationType | null;
   continuous_automations_enabled?: boolean;
+  force_patch?: boolean;
   patch_when_closed?: boolean;
   notify_before_patching?: boolean;
   patch_deadline?: boolean;
@@ -285,6 +293,7 @@ function toFleetPolicy(p: RawFleetPolicy): FleetPolicy {
     type: p.type ?? 'dynamic',
     automationType: p.automation_type ?? null,
     continuousAutomationsEnabled: p.continuous_automations_enabled ?? false,
+    forcePatch: p.force_patch ?? false,
     patchWhenClosed: p.patch_when_closed ?? false,
     notifyBeforePatching: p.notify_before_patching ?? false,
     patchDeadline: p.patch_deadline ?? false,
