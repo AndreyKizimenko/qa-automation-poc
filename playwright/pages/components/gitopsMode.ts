@@ -43,7 +43,9 @@ export interface GitOpsGateOptions {
    * What to hover to raise the tooltip. Defaults to the wrapper, which is where
    * the tooltip anchors. Pass something else for a control the wrapper doesn't
    * cover — a pattern-D button under a plain `TooltipWrapper`, for instance,
-   * whose own overlay intercepts pointer events.
+   * whose own overlay intercepts pointer events — and for an input field: a
+   * wrapper around one field anchors the tooltip to the field's label, and only
+   * the label raises it.
    */
   hoverTarget?: Locator;
   /**
