@@ -93,6 +93,17 @@ export class PolicyAutomationsFields {
     else await expect(wrapper).not.toHaveClass(/react-select__option--is-disabled/);
   }
 
+  /**
+   * The tooltip the open menu's option for `type` shows on hover, which is where
+   * Fleet says why an option is disabled (`DropdownOptionTooltipWrapper`).
+   */
+  async optionTooltip(type: PolicyAutomationType): Promise<Locator> {
+    await this.option(type).hover();
+    const tooltip = this.root.page().getByRole('tooltip').filter({ visible: true });
+    await expect(tooltip).toHaveCount(1);
+    return tooltip;
+  }
+
   /** Opens the Automation dropdown's menu and waits for its first option. */
   async openAutomationMenu(): Promise<void> {
     await expect(this.automation.control).toBeVisible();

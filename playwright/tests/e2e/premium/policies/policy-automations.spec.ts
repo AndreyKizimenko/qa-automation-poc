@@ -185,13 +185,12 @@ test.describe('Premium • Policies • automations', () => {
     await policiesList.toast.expectSuccess(toastCopy.policies.automationsUpdated);
   });
 
-  // TODO(fleetdm/fleet#54623): on a fleet's list, a fleet admin can choose Send
-  // webhook for an inherited (All fleets) policy. Saving it is a global write,
-  // so Save answers 403 and the modal stays open with no error. Fleet's role
-  // table reserves All fleets policy automations for global admins, so the
-  // option should be disabled for them. It needs the global webhook on, which
-  // the tests above own, hence this describe. Un-skip once the fix ships.
-  test.skip("a fleet admin can't add an inherited policy to the global webhook", async ({
+  // On a fleet's list, an inherited (All fleets) policy's automations are global
+  // writes, which Fleet reserves for global admins, so a fleet admin is offered
+  // Send webhook disabled, with the reason (fleetdm/fleet#54623). With the global
+  // webhook on, that reason is the role and nothing else. The global webhook is
+  // the tests above's, hence this describe.
+  test("a fleet admin can't add an inherited policy to the global webhook", async ({
     browser,
     request,
     workstationsFleetId,
@@ -215,6 +214,9 @@ test.describe('Premium • Policies • automations', () => {
       );
       await list.policyAutomations.openAutomationMenu();
       await list.policyAutomations.expectOptionDisabled('webhook_or_ticket', true);
+      await expect(await list.policyAutomations.optionTooltip('webhook_or_ticket')).toHaveText(
+        'Only admins can turn the webhook or ticket automation on or off.',
+      );
     });
   });
 });

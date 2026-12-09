@@ -97,23 +97,12 @@ async function openVulnerableTitles(
   await expect(page).toHaveURL(/vulnerable=true/);
 }
 
-// Fleet's `vulnerable=true` filter is not fleet-scoped: a title whose only
-// vulnerable version lives on a host in another fleet is still listed here, and
-// renders "---" in the Vulnerabilities column because the payload carries no
-// CVEs for this scope. `fuse3` does exactly that on the premium QA instance, so
-// the every-row assertion fails deterministically. Tracked in
-// docs/blocked-by-product-bugs.md. The free counterpart of this assertion still
-// runs — free has a single scope, so the leak can't occur there.
-// TODO(fleetdm/fleet#50059): remove once the filter respects the fleet scope.
-test.skip(
+// `vulnerable=true` is fleet-scoped (fleetdm/fleet#50059): a title whose only
+// vulnerable version is on a host in another fleet stays out of Unassigned's
+// list, so every row it lists carries CVEs for this scope, never "---". Free has
+// a single scope, so its counterpart can't catch a leak between fleets.
+test(
   'Software Titles — every vulnerable-filtered row reports vulnerability data',
-  {
-    annotation: {
-      type: 'blocked by product bug',
-      description:
-        'fleetdm/fleet#50059 — vulnerable=true is not fleet-scoped, so a title vulnerable only in another fleet renders "---"',
-    },
-  },
   async ({ softwareTitles, page }) => {
     await openVulnerableTitles(softwareTitles, page);
 
