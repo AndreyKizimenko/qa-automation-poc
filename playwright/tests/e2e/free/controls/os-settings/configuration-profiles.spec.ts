@@ -39,7 +39,7 @@ const PROFILE_CASES: ProfileCase[] = [
     displayName: 'Fleet Playwright Inert',
     createActivity: 'created_macos_profile',
     deleteActivity: 'deleted_macos_profile',
-    hostsPhrase: 'macOS, iOS, and iPadOS hosts',
+    hostsPhrase: 'macOS, iOS, iPadOS, and tvOS hosts',
   },
   {
     os: 'Windows',

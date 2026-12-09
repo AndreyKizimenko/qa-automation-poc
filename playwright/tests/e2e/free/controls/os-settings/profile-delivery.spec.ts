@@ -131,7 +131,7 @@ test.describe('Free • Controls • Configuration profiles — delivery to the 
     try {
       await configurationProfiles.goto();
       await configurationProfiles.uploadProfile(writeProfile(declaration, testInfo.outputDir));
-      await expect(configurationProfiles.itemByName(declaration.name)).toContainText('macOS, iOS, iPadOS (declaration)');
+      await expect(configurationProfiles.itemByName(declaration.name)).toContainText('macOS, iOS, iPadOS, tvOS (declaration)');
       uuid = (await findProfileByName(request, 0, declaration.name))?.uuid;
       expect(uuid, `${declaration.name} was not stored`).toBeTruthy();
 

@@ -84,7 +84,7 @@ export class IntegrationsPage {
     // is its status line, and the MDM page shows several, each with an "Edit".
     this.appleMdmCard = page
       .locator('.section-card')
-      .filter({ hasText: 'Apple (macOS, iOS, iPadOS) MDM turned on.' });
+      .filter({ hasText: 'Apple (macOS, iOS, iPadOS, tvOS) MDM turned on.' });
     this.appleMdmEditButton = this.appleMdmCard.getByRole('button', { name: 'Edit' });
     this.apnsHeading = page.getByRole('heading', { name: 'Apple Push Certificate Portal', level: 1 });
     // Located only to assert they're offered. A spec never clicks either: one

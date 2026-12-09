@@ -59,7 +59,7 @@ export class SoftwareAppStoreVppPage {
       await this.appStoreTab.click();
       await expect(this.page).toHaveURL(/\/software\/add\/app-store/);
     }
-    await this.platformDropdown.select('Apple (macOS, iOS, and iPadOS)');
+    await this.platformDropdown.select('Apple (macOS, iOS, iPadOS, and tvOS)');
     await this.expectLoaded();
   }
 

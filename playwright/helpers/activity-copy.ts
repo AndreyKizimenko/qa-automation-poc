@@ -258,7 +258,7 @@ export const activityCopy = {
   // MDM configuration profiles. Suffix is tier-aware via process.env.SUITE
   // (see {@link profileSuffix}). `hostsPhrase` is the platform-specific
   // string Fleet embeds in the suffix — Apple profiles use "macOS, iOS,
-  // and iPadOS hosts", Windows "Windows hosts", Android "Android hosts".
+  // iPadOS, and tvOS hosts", Windows "Windows hosts", Android "Android hosts".
   // On free, scope is ignored — the feed always reads "all <hostsPhrase>"
   // — so free specs can omit it.
   configurationProfile: {

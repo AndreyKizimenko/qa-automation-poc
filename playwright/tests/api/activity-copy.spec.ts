@@ -152,18 +152,18 @@ test.describe('activityCopy', () => {
     // tests in this worker.
     const original = process.env.SUITE;
     try {
-      const APPLE = 'macOS, iOS, and iPadOS hosts';
+      const APPLE = 'macOS, iOS, iPadOS, and tvOS hosts';
       const WINDOWS = 'Windows hosts';
 
       process.env.SUITE = 'free';
       expect(activityCopy.configurationProfile.added({ name: 'Fleet Playwright Inert', hostsPhrase: APPLE })
-        .test('added configuration profile Fleet Playwright Inert to all macOS, iOS, and iPadOS hosts.')).toBe(true);
+        .test('added configuration profile Fleet Playwright Inert to all macOS, iOS, iPadOS, and tvOS hosts.')).toBe(true);
       expect(activityCopy.configurationProfile.deleted({ name: 'fleet-pw-inert', hostsPhrase: WINDOWS })
         .test('deleted configuration profile fleet-pw-inert from all Windows hosts.')).toBe(true);
 
       process.env.SUITE = 'premium';
       expect(activityCopy.configurationProfile.added({ name: 'Fleet Playwright Inert', hostsPhrase: APPLE, scope: 'Unassigned' })
-        .test('added configuration profile Fleet Playwright Inert to unassigned macOS, iOS, and iPadOS hosts.')).toBe(true);
+        .test('added configuration profile Fleet Playwright Inert to unassigned macOS, iOS, iPadOS, and tvOS hosts.')).toBe(true);
       expect(activityCopy.configurationProfile.added({ name: 'fleet-pw-inert', hostsPhrase: WINDOWS, scope: 'Workstations' })
         .test('added configuration profile fleet-pw-inert to Windows hosts assigned to the Workstations fleet.')).toBe(true);
       expect(activityCopy.configurationProfile.deleted({ name: 'fleet-pw-inert', hostsPhrase: WINDOWS, scope: 'Workstations' })

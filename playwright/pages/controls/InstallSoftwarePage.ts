@@ -6,11 +6,11 @@ import { Toast } from '../components/Toast';
 /**
  * `/controls/setup-experience/install-software/:platform` — the setup
  * experience install-software list per platform. The page exposes a
- * 6-tab platform selector (macOS, Windows, Linux, iOS, iPadOS, Android)
+ * tab per platform (macOS, Windows, Linux, iOS, iPadOS, tvOS, Android)
  * plus a per-platform table where each row has a selection checkbox.
  * Saving persists the selection set with a "Successfully updated." toast.
  */
-export type InstallSoftwarePlatform = 'macos' | 'windows' | 'linux' | 'ios' | 'ipados' | 'android';
+export type InstallSoftwarePlatform = 'macos' | 'windows' | 'linux' | 'ios' | 'ipados' | 'tvos' | 'android';
 
 const PLATFORM_TAB_LABELS: Record<InstallSoftwarePlatform, string> = {
   macos: 'macOS',
@@ -18,6 +18,7 @@ const PLATFORM_TAB_LABELS: Record<InstallSoftwarePlatform, string> = {
   linux: 'Linux',
   ios: 'iOS',
   ipados: 'iPadOS',
+  tvos: 'tvOS',
   android: 'Android',
 };
 
