@@ -1,0 +1,107 @@
+name: QA — Nightly trigger
+# Starts `QA — Nightly` soon after 3 AM Pacific. GitHub delivers a scheduled
+# workflow hours late (the nightly's own daily cron 8.5–13.4 h late in early
+# December 2026) and now and then not at all, so one daily tick can't set the
+# night's start. This workflow's cron fires twice an hour instead: however late
+# GitHub delivers each tick, ticks keep arriving, and the first one after 3 AM
+# Pacific dispatches the nightly. Every other tick finds it too early, or the
+# night already started, and ends in seconds.
+#
+# A night is the day from 03:17 UTC, the nightly's own cron time, to the next:
+# the window qa-nightly.yml's once-a-night job counts in, so the two agree on
+# whether a night has run (keep CRON_TIME in step with it). The trigger
+# dispatches once 3 AM Pacific of that day has passed and no nightly has started
+# in the window: one dispatched by hand counts, as does the nightly's cron
+# arriving early, and so does a cancelled one (to run that night after all,
+# dispatch the nightly by hand). That cron stays as the fallback, and
+# once-a-night skips it when it arrives after the trigger's night.
+#
+# Dispatched by hand it only says what a tick would do; `-f dispatch=true` also
+# does it.
+#
+#   gh workflow run "QA — Nightly trigger"
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      dispatch:
+        description: Dispatch the nightly if a tick would (by default only report)
+        type: boolean
+        default: false
+
+# One tick at a time: GitHub can deliver a backlog of late ticks together, and
+# each must see the night the one before it dispatched.
+concurrency:
+  group: qa-nightly-trigger
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      # To list the nightly's runs and dispatch it. A run dispatched with the
+      # workflow's own token starts like any other.
+      actions: write
+    steps:
+      - name: Start the night if it's due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}
+          # The nightly's cron time (qa-nightly.yml), in UTC: a night's window opens here.
+          CRON_TIME: '03:17'
+          # When the night should start, in local time.
+          START_TIME: '03:00'
+          START_TZ: America/Los_Angeles
+        # NOW (epoch seconds) is unset in CI; it lets the timing be tried locally.
+        run: |
+          now="${NOW:-$(date -u +%s)}"
+          day="$(date -u -d "@$now" +%F)"
+          window="$(date -u -d "$day $CRON_TIME" +%s)"
+          if (( window > now )); then
+            window=$(( window - 86400 ))
+            day="$(date -u -d "@$window" +%F)"
+          fi
+          since="$(date -u -d "@$window" +%Y-%m-%dT%H:%M:%SZ)"
+          start="$(TZ="$START_TZ" date -d "$day $START_TIME" +%s)"
+          start_utc="$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)"
+          if (( now < start )); then
+            echo "Too early: the night's window opened at $since, and it starts at $start_utc ($START_TIME $START_TZ)"
+            exit 0
+          fi
+          started="$(gh run list --workflow qa-nightly.yml --limit 30 \
+            --json databaseId,createdAt,event \
+            --jq "[.[] | select(.createdAt >= \"$since\")] | .[0] | select(. != null) | \"run \(.databaseId) (\(.event), created \(.createdAt))\"")"
+          if [[ -n "$started" ]]; then
+            echo "The night already started: $started"
+            exit 0
+          fi
+          if [[ "$DISPATCH" != true ]]; then
+            echo "::notice title=Night due::No nightly since $since and it's past $start_utc: a tick would dispatch it now"
+            exit 0
+          fi
+          asked="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run qa-nightly.yml --ref main
+          # Wait until the run is listed, so the next tick sees it.
+          for attempt in $(seq 1 24); do
+            sleep 5
+            run="$(gh run list --workflow qa-nightly.yml --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt,url \
+              --jq "[.[] | select(.createdAt >= \"$asked\")] | .[0] | select(. != null) | .url")"
+            if [[ -n "$run" ]]; then
+              echo "::notice title=Night started::$run"
+              echo "Started the night: $run" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::warning::Dispatched the nightly, but its run wasn't listed within 2 min"

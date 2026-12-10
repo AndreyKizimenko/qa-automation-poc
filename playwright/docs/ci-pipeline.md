@@ -195,10 +195,14 @@ runs against it.
 **The cron is off the top of the hour.** GitHub documents the start of every hour as its most-delayed slot for
 scheduled workflows, and this repo's runs have been starting hours late, later each month (5.9–7.3 h in early
 October, 8.5–13.4 h from 2026-11-25 to 12-09, one day in early December not at all). Nothing in the chain
-waits on a clock, so the lag costs the start time and the night's place before the working day. A nightly
-dispatched by hand always runs; the schedule's run, arriving after it, finds it and skips the chain, so the
-instances aren't redeployed and tested twice. A run cancelled by hand doesn't count as the night's, and when
-the check can't list the runs the night runs.
+waits on a clock, so the lag cost the start time and the night's place before the working day. So the night is
+started by `QA — Nightly trigger`, whose cron fires twice an hour: however late GitHub delivers each tick, ticks
+keep arriving, and the first one after 3 AM Pacific dispatches the nightly unless a nightly has already started
+since 03:17 UTC (by hand, or the nightly's own cron arriving early). That cron stays as the fallback: a dispatched
+nightly always runs, and a scheduled one that finds a nightly started since 03:17 UTC skips the chain, so the
+instances aren't redeployed and tested twice. A cancelled run counts as the night's for both, so a night
+cancelled by hand stays cancelled unless someone dispatches it; when the guard can't list the runs, the night
+runs.
 
 **The runner image is pinned, not `ubuntu-latest`.** Every job names `ubuntu-26.04`, so the OS under the
 nightly changes only in a commit that had its branch run, never when GitHub repoints the `-latest` label
