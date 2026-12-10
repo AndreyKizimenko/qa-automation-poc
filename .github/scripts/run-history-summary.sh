@@ -46,12 +46,27 @@ fetch_suite_reports() {
   bash "$SCRIPTS/fetch_ci_run.sh" "$id" "$REPO" "$dest" >/dev/null || return 1
 }
 
-# The nightlies that finished before this run, oldest first.
-earlier="$(
+# The last NIGHTS nightlies that finished before this run with a suite report
+# still in retention, oldest first. A scheduled run that found the night already
+# run (qa-nightly.yml's once-a-night job) ran no suite, so it isn't a night here.
+completed="$(
   gh run list --repo "$REPO" --workflow qa-nightly.yml --branch main --limit 60 \
     --json databaseId,status \
-    --jq "[.[] | select(.status == \"completed\" and .databaseId != ${CURRENT})] | .[0:${NIGHTS}] | reverse | .[].databaseId"
+    --jq ".[] | select(.status == \"completed\" and .databaseId != ${CURRENT}) | .databaseId"
 )"
+earlier=""
+nights_found=0
+for id in $completed; do
+  [ "$nights_found" -lt "$NIGHTS" ] || break
+  reports="$(gh api "repos/$REPO/actions/runs/$id/artifacts?per_page=100" \
+    --jq '[.artifacts[] | select((.name | startswith("playwright-report-")) and (.expired | not))] | length')"
+  if [ "$reports" -eq 0 ]; then
+    log "run $id: no suite report (the night was already run, the suites never ran, or it expired)"
+    continue
+  fi
+  earlier="$id $earlier"
+  nights_found=$((nights_found + 1))
+done
 
 recorded=0
 for id in $earlier; do
@@ -77,7 +92,7 @@ fetch_suite_reports "$CURRENT" "$CURRENT_DIR" || log "run $CURRENT: no suite rep
 
 echo "## How this run's failures fared before"
 echo
-echo "Earlier nightlies with a report still in retention: $recorded (the last $NIGHTS are looked at)."
+echo "Earlier nightlies read: $recorded (the last $NIGHTS with a suite report in retention)."
 echo
 echo '```'
 for tier in premium free os-smokes encryption; do

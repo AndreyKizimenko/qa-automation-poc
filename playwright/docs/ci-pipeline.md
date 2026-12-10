@@ -55,7 +55,8 @@ and nothing is risked by not doing so. Each chain holds its instance's concurren
 or two test runs, queue instead of overlapping. The callers (`QA — Nightly`, `QA — Branch run`) take no instance
 group: a caller in the same group would wait on its own callees. `QA — Nightly` holds only `qa-nightly-chain`, so
 a second nightly (a manual one beside the scheduled one) queues instead of redeploying the instances under a
-running suite; `QA — Branch run` holds none. The four apply workflows
+running suite, and a scheduled run that finds a nightly already started since the cron's time skips the chain
+(its `once-a-night` job); `QA — Branch run` holds none. The four apply workflows
 (`gitops-{premium,free}{,-min}.yml`) take their own per-tier group when called, since the orchestrator already
 holds the instance's, and the instance group itself when **dispatched by hand** (their `caller` input is unset
 then): an apply deletes whatever its config doesn't declare, a running test's per-run items included, so a
@@ -192,8 +193,12 @@ runs that night. A failed deploy hook alone doesn't stop it: that instance keeps
 runs against it.
 
 **The cron is off the top of the hour.** GitHub documents the start of every hour as its most-delayed slot for
-scheduled workflows, and this repo's runs have been starting hours late. Nothing in the chain waits on a
-clock, so the lag costs nothing but the start time.
+scheduled workflows, and this repo's runs have been starting hours late, later each month (5.9–7.3 h in early
+October, 8.5–13.4 h from 2026-11-25 to 12-09, one day in early December not at all). Nothing in the chain
+waits on a clock, so the lag costs the start time and the night's place before the working day. A nightly
+dispatched by hand always runs; the schedule's run, arriving after it, finds it and skips the chain, so the
+instances aren't redeployed and tested twice. A run cancelled by hand doesn't count as the night's, and when
+the check can't list the runs the night runs.
 
 **The runner image is pinned, not `ubuntu-latest`.** Every job names `ubuntu-26.04`, so the OS under the
 nightly changes only in a commit that had its branch run, never when GitHub repoints the `-latest` label
