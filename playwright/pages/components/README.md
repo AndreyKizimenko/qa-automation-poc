@@ -51,7 +51,7 @@ export class MyWidget {
 | Component | Used on | Purpose |
 |-----------|---------|---------|
 | `Navbar` | Every authenticated page | Top nav: Hosts / Controls / Software / Reports / Policies, user menu, sign-out |
-| `DataTable` | Every list page | `<table>` rows, primary-link first row, cell lookup by column, one column's texts in row order (`columnTexts`), empty state |
+| `DataTable` | Every list page | `<table>` rows, primary-link first row, cell lookup by column, one column's texts in row order (`columnTexts`), empty state; `new DataTable(page, scope)` for one of several tables on a page (the CVE page's two cards) |
 | `ContentList` | Profiles, Certificates, Scripts library, Scripts batch progress | `<li>` lists with timestamps (not `<table>`) |
 | `Pagination` | Most paginated lists | Next / Previous controls; asserts the first row's link text changes (the whole row's text on a table with no links, like Labels) |
 | `FilterModal` | Software Titles, Software Versions, Host Details > Software | "Add filters" modal: the Types picker (`typeCheckbox(name)`, `selectTypes(names)` leaves exactly those ticked; types go by their category-first display names, e.g. "App (macOS)", "Package (deb)"), the Vulnerable software switch (`vulnerableSwitch`, `applyVulnerable()` — picked by its `.fleet-slider__wrapper`'s "Vulnerable software" text, since it has no accessible name and premium shows an **AI tools** switch beside it), and on premium the severity controls under **Advanced** (`showAdvanced()`, `severityOptions()`) |

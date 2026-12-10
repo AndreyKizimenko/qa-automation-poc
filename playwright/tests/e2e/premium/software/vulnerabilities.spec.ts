@@ -415,7 +415,10 @@ for (const osKey of OS_KEYS) {
  * The CVE is resolved through `findRenderableCve`, not read off the top of the
  * list: Fleet matches CVEs faster than it counts their hosts and shows an empty
  * detail page for any it hasn't counted yet, with the newest match sorting
- * first.
+ * first. It is the first one with a software row (`affects: 'software'`), and
+ * the row is read from the "Vulnerable software" card: a CVE that also affects
+ * an OS (WebKit's affect macOS and Safari) shows a "Vulnerable OS" card above
+ * it, whose rows hand off by OS version instead (the next test).
  *
  * Summing every row's host count and comparing it to "Affected hosts" is not a
  * contract — a host running two affected versions is counted once in the CVE
@@ -434,18 +437,18 @@ test('Vulnerabilities — a CVE hands off to the hosts running each affected ver
   await softwareTitles.gotoVulnerabilitiesTab();
 
   const listed = await vulnerabilitiesList.cveNames();
-  const cve = await findRenderableCve(request, listed, fleetIdFromUrl(page.url()));
-  test.skip(!cve, 'No listed CVE has a renderable detail page yet');
+  const cve = await findRenderableCve(request, listed, fleetIdFromUrl(page.url()), { affects: 'software' });
+  test.skip(!cve, 'No listed CVE that affects software has a renderable detail page yet');
 
   await cveDetail.goto(cve!);
   await expect(cveDetail.vulnerableSoftwareHeading).toBeVisible();
-  await expect(cveDetail.table.firstRow).toBeVisible();
+  await expect(cveDetail.softwareTable.firstRow).toBeVisible();
 
   // Affected hosts is a real figure, not a placeholder — the table below lists
   // what makes it up.
   expect(await cveDetail.affectedHostCount()).toBeGreaterThan(0);
 
-  const row = cveDetail.table.firstRow;
+  const row = cveDetail.softwareTable.firstRow;
   const software = await cveDetail.softwareRowValues(row);
   expect(software.hosts, `expected "${software.name}" to report affected hosts`).toBeGreaterThan(0);
 
@@ -462,6 +465,54 @@ test('Vulnerabilities — a CVE hands off to the hosts running each affected ver
   // filter contract above is the behaviour, and a non-zero result is what
   // proves the version id resolved to real hosts.
   await expect.poll(() => hostsList.hostCount()).toBeGreaterThan(0);
+});
+
+/**
+ * A CVE's "Vulnerable OS" table hands off to the hosts running each affected
+ * OS version: "View all hosts" filters the Hosts list by `os_version_id`, the
+ * pill names the version ("macOS 14.1.2"), and every host on the page runs it.
+ * Fleet renders this card above "Vulnerable software" when a CVE affects an
+ * operating system, so the row is read from the card, not from the page's
+ * first table.
+ *
+ * The CVE is the first listed one whose page has an OS row (`affects: 'os'`).
+ * On 2026-12-10, three of the first 20 on Unassigned had one, all macOS WebKit
+ * CVEs that affect Safari too; none affected an OS alone.
+ */
+test('Vulnerabilities — a CVE hands off to the hosts running each affected OS version', async ({
+  softwareTitles,
+  vulnerabilitiesList,
+  cveDetail,
+  hostsList,
+  request,
+  page,
+}) => {
+  await softwareTitles.goto();
+  await softwareTitles.teamDropdown.select('Unassigned');
+  await softwareTitles.gotoVulnerabilitiesTab();
+
+  const listed = await vulnerabilitiesList.cveNames();
+  const cve = await findRenderableCve(request, listed, fleetIdFromUrl(page.url()), { affects: 'os' });
+  test.skip(!cve, 'No listed CVE that affects an OS has a renderable detail page yet');
+
+  await cveDetail.goto(cve!);
+  await expect(cveDetail.vulnerableOsHeading).toBeVisible();
+  await expect(cveDetail.osTable.firstRow).toBeVisible();
+
+  const row = cveDetail.osTable.firstRow;
+  const os = await cveDetail.osRowValues(row);
+  const osVersion = `${os.name} ${os.version}`;
+  expect(os.hosts, `expected "${osVersion}" to report affected hosts`).toBeGreaterThan(0);
+
+  await cveDetail.viewAllHostsFor(row);
+
+  await expect(hostsList.filterPill).toBeVisible();
+  await expect(hostsList.filterPill).toContainText(osVersion);
+  await expect(page).toHaveURL(/os_version_id=\d+/);
+
+  await expect.poll(() => hostsList.hostCount()).toBeGreaterThan(0);
+  // The list is filtered to one OS version, so no host on it runs another.
+  expect(new Set(await hostsList.table.columnTexts('Operating system'))).toEqual(new Set([osVersion]));
 });
 
 /**
