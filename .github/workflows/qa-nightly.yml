@@ -15,15 +15,16 @@ name: QA — Nightly
 # each month: 5.9–7.3 h after the cron time from 2026-10-01 to 10-10, 8.5–13.4 h
 # from 11-25 to 12-09, and one day in early December not at all. The chain doesn't
 # mind the lag: every step waits on the one before it, not on a clock.
-# For a start at an exact time, an outside scheduler or a person calls
-# workflow_dispatch:
+# So the night is started by `QA — Nightly trigger` (qa-nightly-trigger.yml),
+# whose ticks come twice an hour and dispatch this workflow soon after 3 AM
+# Pacific, and the cron here is the fallback. A person can dispatch it too:
 #
 #   gh workflow run "QA — Nightly"
 #
 # A dispatched run always runs. A scheduled run runs only if no other nightly has
 # started since the cron's time before it (the `once-a-night` job), so the
-# schedule catching up after a dispatch doesn't redeploy the instances and run the
-# night again.
+# schedule catching up after the night was dispatched doesn't redeploy the
+# instances and run the night again.
 #
 # The tier jobs take no concurrency group of their own: the called workflows
 # hold their instance's group (`<tier>-fleetqa-instance`), and a job in the same
@@ -56,8 +57,10 @@ jobs:
   # Whether this run is the night's chain. A dispatched run is. A scheduled run is
   # unless another nightly started since the cron's time before it: GitHub delivers
   # the schedule hours late, by which time a dispatched night may be running or
-  # done. A run cancelled by hand doesn't count, and a check that can't read the
-  # runs lets the night run: a second night costs two hours, a missing one a day.
+  # done. A cancelled run counts too, as it does for the trigger
+  # (qa-nightly-trigger.yml, which shares this window: keep CRON_TIME in step).
+  # A check that can't read the runs lets the night run: a second night costs
+  # two hours, a missing one a day.
   # Every job of the chain waits on it, render-deploy first, so a skipped night
   # redeploys nothing.
   once-a-night:
@@ -88,8 +91,8 @@ jobs:
           fi
           since="$(date -u -d "@$tick" +%Y-%m-%dT%H:%M:%SZ)"
           if ! started="$(gh run list --workflow qa-nightly.yml --limit 30 \
-              --json databaseId,createdAt,conclusion,event \
-              --jq ".[] | select(.databaseId != $RUN_ID and .createdAt >= \"$since\" and .conclusion != \"cancelled\") | \"run \(.databaseId) (\(.event), created \(.createdAt))\"")"; then
+              --json databaseId,createdAt,event \
+              --jq ".[] | select(.databaseId != $RUN_ID and .createdAt >= \"$since\") | \"run \(.databaseId) (\(.event), created \(.createdAt))\"")"; then
             echo "::warning::Couldn't list this workflow's runs, so the night runs"
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
