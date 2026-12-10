@@ -220,7 +220,8 @@ export class DashboardPage {
   readonly activityFeedCard: Locator;
   readonly firstActivityItem: Locator;
   readonly activityNext: Locator;
-  /** Every activity row on the feed's current page (8 per page). */
+  readonly activityPrevious: Locator;
+  /** Every activity row on the feed's current page: up to 8, as many as fit the card. */
   readonly activityItems: Locator;
   /** Prefix match on the actor's name or email; the server does the filtering. */
   readonly activitySearch: Locator;
@@ -293,7 +294,10 @@ export class DashboardPage {
     this.firstActivityItem = this.activityFeedCard
       .getByRole('button', { name: /\bago\b/ })
       .first();
-    this.activityNext = this.activityFeedCard.getByRole('button', { name: 'Next' });
+    // Exact: every activity row in the card is a button too, and one can name
+    // something with "next" or "previous" in it.
+    this.activityNext = this.activityFeedCard.getByRole('button', { name: 'Next', exact: true });
+    this.activityPrevious = this.activityFeedCard.getByRole('button', { name: 'Previous', exact: true });
     this.activityItems = this.activityFeedCard.getByRole('button', { name: /\bago\b/ });
     this.activitySearch = this.activityFeedCard.getByRole('textbox', {
       name: "Search activities by user's name or email",
@@ -514,10 +518,17 @@ export class DashboardPage {
   }
 
   /**
-   * Click "Next" on the activity feed and wait for the resulting
-   * `GET /api/.../activities?page=N` response — the response is the
-   * synchronization point; the table re-renders synchronously once the
-   * payload arrives, so no follow-up DOM-change wait is needed.
+   * Click "Next" on the activity feed and wait until the next page has loaded.
+   *
+   * The feed shows as many of a page's 8 activities as fit the card, and Next
+   * starts the next page right after the last one shown, so a page can start
+   * partway through the API's blocks of 8 and be put together from two
+   * requests. The feed disables Previous and Next until every request has
+   * answered (fleetdm/fleet#60573). Every page after the first has one before
+   * it, so Previous is enabled again once the page is in: only then are the
+   * rows and Next's state the new page's. Waiting for the first response
+   * first keeps the still-enabled Previous of the page being left from
+   * passing the wait.
    */
   private async paginateActivityNext(): Promise<void> {
     const responsePromise = this.page.waitForResponse(
@@ -526,12 +537,14 @@ export class DashboardPage {
     );
     await this.activityNext.click();
     await responsePromise;
+    await expect(this.activityPrevious).toBeEnabled();
   }
 
   /**
-   * Walk the feed forward once (8 rows per page, bounded by `maxPages`),
-   * removing every matcher that is present on the way, and return the matchers
-   * still missing. Reads the currently-rendered feed — call after it has loaded.
+   * Walk the feed forward once (up to 8 rows a page, as many as fit the card;
+   * bounded by `maxPages`), removing every matcher that is present on the way,
+   * and return the matchers still missing. Reads the currently-rendered feed —
+   * call after it has loaded.
    */
   private async findMissingActivities(
     matchers: Array<string | RegExp>,
@@ -546,6 +559,8 @@ export class DashboardPage {
         }
       }
       if (remaining.length === 0) break;
+      // The page has loaded (on arrival, or by paginateActivityNext), so a
+      // disabled Next is the end of the feed, not a page still loading.
       if (!(await this.activityNext.isEnabled())) break;
       await this.paginateActivityNext();
     }

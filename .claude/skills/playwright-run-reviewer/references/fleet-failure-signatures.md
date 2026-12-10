@@ -350,6 +350,15 @@ Each of these looked like something else at first.
   timed out, one row for the window; look at what the other workers were running (`run_timeline.py`). Before
   `150066a959` the request ran to Fleet's 30 s chart limit and answered 422 `this chart took too long to load`;
   a 422 doesn't trip the page-health fixture.
+- **An activity-feed check misses a row that is in the feed.** `expectActivities` ends on its final `toBeVisible`
+  ("element(s) not found"), often at the test's timeout, while `GET /activities` puts the row within the walk's
+  reach (15 pages of up to 8 rows). Since fleetdm/fleet#60573 the dashboard feed shows only the rows that fit the
+  card, so with rows that wrap a page starts partway through the API's blocks of 8 and loads from two requests,
+  with Previous and Next disabled until both answer. A walk that reads a page before then takes the disabled Next
+  for the feed's end: it covered 2–3 pages, so any row deeper than ~20 was found only by luck. Seen 2026-12-09 (branch
+  run 48423643364, `api-user-create`, its row 61–88 deep); the 2026-12-08 nightly's four activity-feed flakes were
+  likely the same. `DashboardPage.paginateActivityNext` waits for Previous to come back enabled, so seeing this again
+  means Fleet's paging changed under that wait → `test-bug` in `DashboardPage`.
 
 ## Known-legitimate noise (don't over-report)
 
