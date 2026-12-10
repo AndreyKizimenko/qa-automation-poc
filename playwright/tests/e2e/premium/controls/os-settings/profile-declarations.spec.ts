@@ -108,7 +108,7 @@ test.describe('Premium • Controls • Configuration profiles — declarations'
         await configurationProfiles.uploadProfile(writeProfile(c.declaration, testInfo.outputDir), c.target);
         const row = configurationProfiles.itemByName(c.declaration.name);
         // The row names the platform for a declaration apart from a .mobileconfig.
-        await expect(row).toContainText('macOS, iOS, iPadOS (declaration)');
+        await expect(row).toContainText('macOS, iOS, iPadOS, tvOS (declaration)');
         if (c.labels) await expect(configurationProfiles.labelCount(c.declaration.name)).toHaveText(c.labels);
         else await expect(configurationProfiles.labelCount(c.declaration.name)).toHaveCount(0);
         const stored = await findProfileByName(request, vmsFleetId, c.declaration.name);

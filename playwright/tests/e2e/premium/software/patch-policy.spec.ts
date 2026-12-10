@@ -7,13 +7,18 @@
  * does about that (`getPatchPolicyFlags` in `SoftwareDeploySelector.tsx`, and
  * `DeployModal.tsx`, which leaves the install automation off for manual):
  *
- * | option | installs on failure | patch_when_closed | notify_before_patching | patch_deadline | continuous |
- * |---|---|---|---|---|---|
- * | Patch when app is closed | ✓ | ✓ | | | ✓ |
- * | Force patch + Deadline (macOS, the default) | ✓ | | | ✓ | ✓ |
- * | Force patch + Notify before patching (macOS) | ✓ | | ✓ | | ✓ |
- * | Force patch + Patch immediately (Windows' only choice) | ✓ | | | | |
- * | End user initiated (manual) | | | | | |
+ * | option | installs on failure | force_patch | patch_when_closed | notify_before_patching | patch_deadline | continuous |
+ * |---|---|---|---|---|---|---|
+ * | Patch when app is closed | ✓ | | ✓ | | | ✓ |
+ * | Force patch + Deadline (macOS, the default) | ✓ | | | | ✓ | ✓ |
+ * | Force patch + Notify before patching (macOS) | ✓ | | | ✓ | | ✓ |
+ * | Force patch + Patch immediately (Windows' only choice) | ✓ | ✓ | | | | |
+ * | End user initiated (manual) | | | | | | |
+ *
+ * Fleet doesn't store `force_patch`: the API reports it for a patch policy that
+ * installs with no other patch option on (`populateAutomationsForTeamPolicy` in
+ * `server/service/team_policies.go`), so Patch immediately reads as a flag of
+ * its own rather than as the absence of the others.
  *
  * The macOS test walks one app's patch policy through every option and back off
  * through the Deploy modal, reading what Fleet stored after each save. The
@@ -64,6 +69,7 @@ async function openTitle(
 const contract = (p: FleetPolicy | null) =>
   p && {
     installs: p.installSoftwareTitleId !== null,
+    forcePatch: p.forcePatch,
     patchWhenClosed: p.patchWhenClosed,
     notifyBeforePatching: p.notifyBeforePatching,
     patchDeadline: p.patchDeadline,
@@ -97,6 +103,7 @@ test.describe('Premium • Software • Patch policies', () => {
         await title.toast.expectSuccess('Successfully updated deploy options.');
         await expect.poll(async () => contract(await stored())).toEqual({
           installs: true,
+          forcePatch: false,
           patchWhenClosed: true,
           notifyBeforePatching: false,
           patchDeadline: false,
@@ -119,6 +126,7 @@ test.describe('Premium • Software • Patch policies', () => {
         await title.toast.expectSuccess('Successfully updated deploy options.');
         await expect.poll(async () => contract(await stored())).toEqual({
           installs: true,
+          forcePatch: false,
           patchWhenClosed: false,
           notifyBeforePatching: false,
           patchDeadline: true,
@@ -135,6 +143,7 @@ test.describe('Premium • Software • Patch policies', () => {
         await title.toast.expectSuccess('Successfully updated deploy options.');
         await expect.poll(async () => contract(await stored())).toEqual({
           installs: true,
+          forcePatch: false,
           patchWhenClosed: false,
           notifyBeforePatching: true,
           patchDeadline: false,
@@ -150,6 +159,7 @@ test.describe('Premium • Software • Patch policies', () => {
         await title.saveDeploy();
         await expect.poll(async () => contract(await stored())).toEqual({
           installs: true,
+          forcePatch: true,
           patchWhenClosed: false,
           notifyBeforePatching: false,
           patchDeadline: false,
@@ -165,6 +175,7 @@ test.describe('Premium • Software • Patch policies', () => {
         await title.saveDeploy();
         await expect.poll(async () => contract(await stored())).toEqual({
           installs: false,
+          forcePatch: false,
           patchWhenClosed: false,
           notifyBeforePatching: false,
           patchDeadline: false,
@@ -212,6 +223,7 @@ test.describe('Premium • Software • Patch policies', () => {
       await title.toast.expectSuccess('Successfully updated deploy options.');
       await expect.poll(async () => contract(await stored())).toEqual({
         installs: true,
+        forcePatch: true,
         patchWhenClosed: false,
         notifyBeforePatching: false,
         patchDeadline: false,
@@ -231,10 +243,11 @@ test.describe('Premium • Software • Patch policies', () => {
           notify_before_patching: true,
         }),
       ).rejects.toThrow(
-        /400[\s\S]*Only one of \\"patch_when_closed\\", \\"notify_before_patching\\", or \\"patch_deadline\\" can be set to true/,
+        /422[\s\S]*Only one of \\"force_patch\\", \\"patch_when_closed\\", \\"notify_before_patching\\", or \\"patch_deadline\\" can be set to true/,
       );
       expect(contract(await stored())).toEqual({
         installs: true,
+        forcePatch: true,
         patchWhenClosed: false,
         notifyBeforePatching: false,
         patchDeadline: false,

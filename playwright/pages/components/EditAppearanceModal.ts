@@ -48,9 +48,7 @@ export class EditAppearanceModal {
     // component's own BEM root and is unique on the page.
     this.modal = page.locator('.edit-icon-modal');
 
-    // Exact match: the modal's preview pane renders the title's own
-    // `<h1 aria-label="software display name">`, which a substring match on
-    // "Display name" also resolves.
+    // Exact match, so a field whose name only contains "Display name" can't match too.
     this.displayNameInput = this.modal.getByRole('textbox', {
       name: 'Display name',
       exact: true,

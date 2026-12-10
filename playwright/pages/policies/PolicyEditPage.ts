@@ -36,6 +36,10 @@ export interface SavePolicyValues {
   name: string;
   description: string;
   resolution: string;
+  /**
+   * Exactly these platforms ticked. Left out, the modal keeps what it opens
+   * with: the platforms the query's tables support.
+   */
   platforms?: PolicyPlatform[];
 }
 
@@ -274,13 +278,7 @@ export class PolicyEditPage {
     await this.saveNewNameInput.fill(values.name);
     await this.saveNewDescriptionInput.fill(values.description);
     await this.saveNewResolutionInput.fill(values.resolution);
-    // TODO(fleetdm/fleet#58701): the modal opens with no platform ticked, where
-    // it should tick the platforms the query's tables support. A save without
-    // `platforms` ticks all four, which is that set for every caller's SQL
-    // today (no tables, or `osquery_info`); a caller whose SQL reads a
-    // platform's own table passes `platforms`. Once the modal ticks the
-    // compatible platforms again, leave its default alone.
-    await this.setPlatforms(values.platforms ?? ['macOS', 'Windows', 'Linux', 'ChromeOS']);
+    if (values.platforms) await this.setPlatforms(values.platforms);
     if (target) {
       await this.saveNewTargets.chooseCustom();
       if (target.include) await this.saveNewTargets.include(target.include.labels, target.include.mode);

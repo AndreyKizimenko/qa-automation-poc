@@ -9,8 +9,8 @@
  * `disabled` with no wrapper at all.
  *
  * Over-gating is the half a naive "everything is disabled" test gets wrong:
- * enrolling a host is not a config change, and Advanced's Save still has
- * un-gated fields to save.
+ * enrolling a host is not a config change, enroll secrets stay readable, and
+ * Change management is the way back out.
  */
 import { test, expect } from '@fixtures';
 import { getGitOpsMode, withApiRequest, withGitOpsMode } from '@helpers/api';
@@ -55,7 +55,7 @@ test.describe('Premium • gitops mode — gated surfaces', () => {
     await expect(organizationInfo.orgNameInput).toBeDisabled();
   });
 
-  test('Advanced options — host expiry is gated, SMTP and Save stay editable', async ({
+  test('Advanced options — host expiry, the SMTP settings and Save are gated', async ({
     organizationAdvanced,
     page,
   }) => {
@@ -65,8 +65,15 @@ test.describe('Premium • gitops mode — gated surfaces', () => {
     // accessible name is the form field, not the visible label.
     await expectGatedByGitOps(page.getByRole('checkbox', { name: 'enableHostExpiry' }), repoUrl);
 
-    await expectNotGatedByGitOps(organizationAdvanced.domainInput);
-    await expectNotGatedByGitOps(organizationAdvanced.saveButton);
+    // Every field on the card is managed in YAML, the SMTP ones included, so
+    // nothing is left for Save to save (fleetdm/fleet#48227). Each SMTP control
+    // has a gitops wrapper of its own, so each is checked.
+    await expectGatedByGitOps(organizationAdvanced.domainInput, repoUrl, {
+      hoverTarget: organizationAdvanced.domainLabel,
+    });
+    await expectGatedByGitOps(organizationAdvanced.verifySslCertsCheckbox, repoUrl);
+    await expectGatedByGitOps(organizationAdvanced.enableStartTlsCheckbox, repoUrl);
+    await expectGatedByGitOps(organizationAdvanced.saveButton, repoUrl);
   });
 
   test('Fleets list — Add fleet and the row actions are gated', async ({ page }) => {

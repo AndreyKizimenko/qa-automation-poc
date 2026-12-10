@@ -58,7 +58,7 @@ const PROFILE_CASES: ProfileCase[] = [
     displayName: 'Fleet Playwright Inert',
     createActivity: 'created_macos_profile',
     deleteActivity: 'deleted_macos_profile',
-    hostsPhrase: 'macOS, iOS, and iPadOS hosts',
+    hostsPhrase: 'macOS, iOS, iPadOS, and tvOS hosts',
   },
   {
     os: 'Windows',
@@ -213,7 +213,7 @@ test.describe('MDM • OS settings — a profile for all hosts, delivered and re
       // No target chosen: the form's default is All hosts, so every Mac on the
       // fleet installs the inert profile. The worker's own is the one read.
       await configurationProfiles.uploadProfile(writeProfile(profile, testInfo.outputDir));
-      await expect(configurationProfiles.itemByName(profile.name)).toContainText('macOS, iOS, iPadOS');
+      await expect(configurationProfiles.itemByName(profile.name)).toContainText('macOS, iOS, iPadOS, tvOS');
       await expect(configurationProfiles.labelCount(profile.name)).toHaveCount(0);
       uuid = (await findProfileByName(request, vmsFleetId, profile.name))?.uuid;
       expect(uuid, `${profile.name} was not stored on the VMs fleet`).toBeTruthy();

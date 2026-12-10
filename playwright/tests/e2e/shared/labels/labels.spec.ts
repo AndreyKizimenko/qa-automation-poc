@@ -12,7 +12,9 @@
  * can land on a later page; `locateRow` pages to it, and the delete checks use
  * it too, since a row missing from page 1 proves nothing. The cleanup projects
  * sweep `pw-*` labels on premium only (inside the VMs-fleet step, which free
- * skips), so each lifecycle purges its own leftovers up front.
+ * skips), so each lifecycle purges its own leftovers up front. The purge takes
+ * every label with the lifecycle's marker, so the spec can't run beside a copy
+ * of itself: repeat it on one worker.
  *
  * The Dynamic lifecycle renames its label to one ending in `!@#$%^&*()_-+=`, so
  * the edit form, the list, the delete toast and the activity feed all carry
@@ -24,8 +26,9 @@
  * `findSimulations`, never moved), never a real VM: on free, the real VMs sit in
  * the same global scope the label does. Its lifecycle runs from the Hosts list:
  * filtered by the label, the list holds
- * exactly its two hosts; the pill's **Edit label** opens the form, which swaps
- * one host for another; the list then holds the new pair; the pill's **Delete
+ * exactly its two hosts; the pill's **Edit label** opens the form, where a
+ * search for a host the label holds lists it once, as selected, never as one to
+ * add, and which swaps one host for another; the list then holds the new pair; the pill's **Delete
  * label** deletes it. Membership is read back through the API after the save,
  * since the toast can't prove what was stored. The Dynamic lifecycle keeps the
  * Labels page's own Edit and Delete.
@@ -158,9 +161,7 @@ test.describe('Labels • Manual label lifecycle', () => {
     await labelsPage.clickAddLabel();
     await labelsPage.selectType('Manual');
     await labelsPage.fillDetails(name, description);
-    for (const host of hosts.slice(0, 2)) {
-      expect(await labelsPage.addHost(host.name)).toBe(host.name);
-    }
+    for (const host of hosts.slice(0, 2)) await labelsPage.hostPicker.add(host.name);
     await labelsPage.save();
 
     await labelsPage.toast.expectSuccess('Label added successfully.');
@@ -193,12 +194,21 @@ test.describe('Labels • Manual label lifecycle', () => {
     await expect(labelsPage.nameInput).toHaveValue(name);
     await expect(labelsPage.descriptionInput).toHaveValue(description);
     await expect
-      .poll(async () => (await labelsPage.selectedHostNames()).sort())
+      .poll(async () => (await labelsPage.hostPicker.selectedNames()).sort())
       .toEqual([hosts[0].name, hosts[1].name].sort());
 
+    // A search that finds a host the label already holds lists it once, as
+    // selected, and never offers it to add again. The other selected host drops
+    // out, which shows the table holds the search's results.
+    await labelsPage.hostPicker.searchFor(hosts[0].name);
+    await expect(labelsPage.hostPicker.row(hosts[1].name)).toHaveCount(0);
+    await expect(labelsPage.hostPicker.row(hosts[0].name)).toHaveCount(1);
+    await expect(labelsPage.hostPicker.selectedRow(hosts[0].name)).toHaveCount(1);
+    await labelsPage.hostPicker.searchFor('');
+
     await labelsPage.fillDetails(editedName, editedDescription);
-    await labelsPage.removeHost(hosts[1].name);
-    expect(await labelsPage.addHost(hosts[2].name)).toBe(hosts[2].name);
+    await labelsPage.hostPicker.remove(hosts[1].name);
+    await labelsPage.hostPicker.add(hosts[2].name);
     await labelsPage.save();
     await labelsPage.toast.expectSuccess('Label updated successfully.');
 

@@ -47,13 +47,14 @@ test.describe('Premium • gitops mode — everything is back', () => {
     await expect(gitopsWrappers(page)).toHaveCount(0);
   });
 
-  test('Advanced options — the host-expiry checkbox is editable again', async ({
+  test('Advanced options — the host-expiry checkbox and Save are editable again', async ({
     organizationAdvanced,
     page,
   }) => {
     await organizationAdvanced.goto();
 
     await expectNotGatedByGitOps(page.getByRole('checkbox', { name: 'enableHostExpiry' }));
+    await expectNotGatedByGitOps(organizationAdvanced.saveButton);
     await expect(gitopsWrappers(page)).toHaveCount(0);
   });
 

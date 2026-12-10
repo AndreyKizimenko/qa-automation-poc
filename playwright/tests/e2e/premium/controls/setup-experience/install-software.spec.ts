@@ -106,7 +106,7 @@ for (const scope of SCOPES) {
     // the same platform tab can't collide on a shared "Save".
     test.describe.configure({ mode: 'serial' });
 
-    test('all 6 platform tabs are visible', async ({
+    test("every platform's tab is visible", async ({
       dashboard,
       controls,
       setupExperience,

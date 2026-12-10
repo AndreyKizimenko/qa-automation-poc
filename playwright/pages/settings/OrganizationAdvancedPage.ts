@@ -18,6 +18,8 @@ export class OrganizationAdvancedPage {
 
   /** SMTP domain — the card's most inert field, unused on the QA instances. */
   readonly domainInput: Locator;
+  /** The Domain field's label: what raises its gitops tooltip in gitops mode. */
+  readonly domainLabel: Locator;
   /**
    * SMTP "Verify SSL certs" and "Enable STARTTLS" — `smtp_settings.verify_ssl_certs`
    * / `enable_start_tls`, inert while SMTP is off (it is on both instances).
@@ -58,6 +60,7 @@ export class OrganizationAdvancedPage {
     this.heading = page.getByRole('heading', { name: 'Host lifecycle', exact: true });
 
     this.domainInput = page.getByLabel('Domain', { exact: true });
+    this.domainLabel = page.getByText('Domain', { exact: true });
     this.verifySslCertsCheckbox = page.getByRole('checkbox', { name: 'verifySSLCerts' });
     this.enableStartTlsCheckbox = page.getByRole('checkbox', { name: 'enableStartTLS' });
     this.saveButton = page.getByRole('button', { name: 'Save', exact: true });

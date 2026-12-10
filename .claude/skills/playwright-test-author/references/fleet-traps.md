@@ -194,8 +194,8 @@ Contents: Locators and UI state · Waiting · Data and state · API helpers · T
   body by hand (`setPinnedVersion`), and reads the result back.
 
 **The instances**
-- **The instances redeploy the RC tag nightly, and a failed deploy is silent.** When Fleet behaves
-  unexpectedly, check `GET /api/latest/fleet/version`'s revision and `GET /debug/migrations` before blaming
+- **The instances redeploy every night, and a failed deploy is silent.** `playwright/CLAUDE.md`'s *the
+  instances' build* says what they run. When Fleet behaves unexpectedly, check `GET /api/latest/fleet/version`'s revision and `GET /debug/migrations` before blaming
   your spec.
 - **`fleetctl` must be within a minor of the server**, and `fleetctl gitops` reads `~/.fleet/config`, not
   `FLEET_URL`. Pass `--context`. Before a local CLI spec, check the client a test resolves and update it

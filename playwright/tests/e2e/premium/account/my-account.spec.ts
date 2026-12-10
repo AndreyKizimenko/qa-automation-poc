@@ -39,13 +39,9 @@ test.describe('Premium • My Account', () => {
 
         await expect(myAccount.emailInput).toHaveValue(spec.email);
         await expect(myAccount.fullNameInput).toHaveValue(spec.name);
-        // TODO(fleetdm/fleet#54620): a user who is admin on every one of their
-        // fleets reads "Various" — `generateRole` has an every-same-role branch
-        // for maintainer, observer, observer+ and technician but not admin.
-        // Only team-admin is such a user; drop the guard once the fix ships.
-        if (key !== 'team-admin') {
-          await expect(myAccount.roleValue).toHaveText(expectedRoleDisplay(spec));
-        }
+        // team-admin is admin on both of its fleets, so its role reads "Admin",
+        // not "Various" (fleetdm/fleet#54620).
+        await expect(myAccount.roleValue).toHaveText(expectedRoleDisplay(spec));
         await expect(myAccount.fleetsValue).toHaveText(expectedFleetsDisplay(spec));
       });
     });

@@ -9,8 +9,7 @@
  *     in an afterEach,
  *   - the "Save policy" modal keeps Save enabled and refuses a save with no
  *     platform ticked, staying open with "Select at least one platform",
- *   - the modal starts with the query's compatible platforms ticked (skipped:
- *     fleetdm/fleet#58701 opens it with none).
+ *   - the modal starts with the query's compatible platforms ticked.
  *
  * Grounded in frontend/components/PlatformCompatibility, PolicyForm and
  * SaveNewPolicyModal (`platformError`).
@@ -83,7 +82,14 @@ test.describe('Premium • Policies • SQL validation', () => {
     await expect(policyEdit.sqlSyntaxError).toBeVisible();
     await expect(policyEdit.saveButton).toBeEnabled();
 
-    createdId = await policyEdit.saveNew({ name, description: '', resolution: '' });
+    // SQL that doesn't parse names no table, so no platform is compatible and the
+    // Save policy modal opens with none ticked: the test ticks them itself.
+    createdId = await policyEdit.saveNew({
+      name,
+      description: '',
+      resolution: '',
+      platforms: ['macOS', 'Windows', 'Linux', 'ChromeOS'],
+    });
 
     await policyEdit.gotoEdit(createdId);
     await expect(policyEdit.nameInput).toHaveValue(name);
@@ -111,10 +117,9 @@ test.describe('Premium • Policies • save gating', () => {
     await expect(policyEdit.saveNewModal).toBeVisible();
   });
 
-  // TODO(fleetdm/fleet#58701): the modal opens with no platform ticked. Lift
-  // once it ticks the query's compatible platforms again, as it did on 4.95 and
-  // as the new-report modal still does.
-  test.skip('the Save policy modal starts with the platforms the query can run on', async ({ policyEdit }) => {
+  // A new policy's platforms start as the ones its query's tables support, as a
+  // new report's do: a macOS-only table ticks macOS alone.
+  test('the Save policy modal starts with the platforms the query can run on', async ({ policyEdit }) => {
     await policyEdit.gotoNew();
     await policyEdit.setSql('SELECT 1 FROM gatekeeper WHERE assessments_enabled = 1;');
     await expect(policyEdit.compatiblePlatforms).toHaveCount(1);

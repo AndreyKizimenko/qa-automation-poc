@@ -10,8 +10,10 @@
  *     TA, TM; Transfer for global admins, maintainers and technicians (a team
  *     role moves hosts only through the API, by design); Delete for GA, GM, GT,
  *     TA, TM, TT — every role but the observers.
- *   - the modal lists every report, with a "create a report" link, except for a
- *     plain observer, who gets only the reports observers can run and no link.
+ *   - the modal lists every report, except for a plain observer, who gets only
+ *     the reports observers can run; it links to creating a report for every
+ *     role here but the plain observer and the technician, who can't create one
+ *     (`canCreateReport`; fleetdm/fleet#54622).
  *
  * Global roles read an online Linux simulation on Unassigned, which they all
  * see; the team admin reads an online host on the VMs fleet, the one it holds
@@ -41,13 +43,31 @@ interface RoleCase {
   runScript: boolean;
   transfer: boolean;
   delete: boolean;
-  /** The modal lists reports observers can't run, and links to creating one. */
+  /** The modal lists reports observers can't run. */
   everyReport: boolean;
+  /** The modal links to creating a report: only for a role that may create one. */
+  createLink: boolean;
 }
 
 const ROLES: RoleCase[] = [
-  { key: 'global-maintainer', host: 'unassigned-simulation', runScript: true, transfer: true, delete: true, everyReport: true },
-  { key: 'global-observer', host: 'unassigned-simulation', runScript: false, transfer: false, delete: false, everyReport: false },
+  {
+    key: 'global-maintainer',
+    host: 'unassigned-simulation',
+    runScript: true,
+    transfer: true,
+    delete: true,
+    everyReport: true,
+    createLink: true,
+  },
+  {
+    key: 'global-observer',
+    host: 'unassigned-simulation',
+    runScript: false,
+    transfer: false,
+    delete: false,
+    everyReport: false,
+    createLink: false,
+  },
   {
     key: 'global-observer-plus',
     host: 'unassigned-simulation',
@@ -55,9 +75,18 @@ const ROLES: RoleCase[] = [
     transfer: false,
     delete: false,
     everyReport: true,
+    createLink: true,
   },
-  { key: 'global-technician', host: 'unassigned-simulation', runScript: true, transfer: true, delete: true, everyReport: true },
-  { key: 'team-admin', host: 'vms-fleet', runScript: true, transfer: false, delete: true, everyReport: true },
+  {
+    key: 'global-technician',
+    host: 'unassigned-simulation',
+    runScript: true,
+    transfer: true,
+    delete: true,
+    everyReport: true,
+    createLink: false,
+  },
+  { key: 'team-admin', host: 'vms-fleet', runScript: true, transfer: false, delete: true, everyReport: true, createLink: true },
 ];
 
 let marker: string | undefined;
@@ -101,29 +130,10 @@ test.describe('Premium • Hosts • Actions by role', () => {
         await modal.filter(marker!);
         await expect(modal.report(`${marker}-observers`)).toBeVisible();
         await expect(modal.report(`${marker}-others`)).toHaveCount(role.everyReport ? 1 : 0);
-        // A technician's link is #54622's, asserted by the skipped test below.
-        if (role.key !== 'global-technician') {
-          await expect(modal.createReportLink).toHaveCount(role.everyReport ? 1 : 0);
-        }
+        await expect(modal.createReportLink).toHaveCount(role.createLink ? 1 : 0);
         await modal.closeButton.click();
         await expect(modal.modal).toBeHidden();
       });
     });
   }
-
-  // TODO(fleetdm/fleet#54622): a global technician's "Select a report" modal
-  // links to creating a report (`SelectReportModal` checks `isOnlyObserver`), but
-  // `/reports/new` is a 403 for the role. Un-skip once the link is withheld.
-  test.skip('global-technician is not offered "create a report" from a host', async ({ browser, request }) => {
-    const host = await findOnlineHost(request, 'linux', { kind: 'simulated' });
-    expect(host, 'no online Linux simulation').toBeTruthy();
-
-    await withStaticUser(browser, 'global-technician', async (page) => {
-      const details = new HostDetailsPage(page);
-      await details.goto(host!.id);
-      await details.openLiveReport();
-      await expect(details.selectReportModal.closeButton).toBeVisible();
-      await expect(details.selectReportModal.createReportLink).toHaveCount(0);
-    });
-  });
 });

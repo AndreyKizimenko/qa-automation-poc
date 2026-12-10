@@ -7,7 +7,7 @@ import { Page, Locator, expect } from '@playwright/test';
  * Backed by react-select v5; the visible trigger has no accessible role, so
  * class selectors are unavoidable.
  */
-const BUILT_IN_PLATFORMS = ['macOS', 'Windows', 'Linux', 'ChromeOS', 'iOS', 'iPadOS', 'Android'];
+const BUILT_IN_PLATFORMS = ['macOS', 'Windows', 'Linux', 'ChromeOS', 'iOS', 'iPadOS', 'tvOS', 'Android'];
 
 export class LabelFilter {
   readonly page: Page;

@@ -51,11 +51,10 @@ export class SoftwareTitleDetailPage {
   readonly deploy: SoftwareDeploySelector;
   readonly deploySaveButton: Locator;
   /**
-   * The page's main software-name heading. The visible text is the title's
-   * display name, but the accessible name is the static `software display
-   * name` aria-label, so getByLabel resolves the element correctly. Scoped to
-   * the summary card because the Edit-appearance modal renders a preview copy
-   * of the same heading.
+   * The page's main software-name heading: the summary card's `<h1>`, whose
+   * text and accessible name are the title's display name. Matched by level,
+   * since the name is what specs assert. Scoped to the summary card because
+   * the Edit-appearance modal renders a preview copy of the same heading.
    */
   readonly displayHeading: Locator;
   /**
@@ -100,7 +99,7 @@ export class SoftwareTitleDetailPage {
     // Scoped to the summary card: the Edit-appearance modal renders its own
     // preview copy of the same heading and DataSets and would otherwise collide.
     const summaryCard = page.locator('.software-summary-card');
-    this.displayHeading = summaryCard.getByLabel('software display name');
+    this.displayHeading = summaryCard.getByRole('heading', { level: 1 });
     const summary = new DataSet(summaryCard);
     this.typeValue = summary.value('Type');
     this.versionsValue = summary.value('Versions');

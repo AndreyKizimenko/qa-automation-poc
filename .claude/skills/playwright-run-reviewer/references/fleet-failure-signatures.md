@@ -167,9 +167,10 @@ Each of these looked like something else at first.
   leftovers on the instance. The error-context snapshot shows where it stopped. Seen
   as a tab whose name gained a count (*Controls 1*) and as paging a table by a link
   its rows don't have (Labels). That's a `test-bug`, whatever the timeout suggests.
-- **The instance isn't on the build you think.** The instances redeploy the RC tag
-  nightly and a failed deploy is silent. Compare `GET /api/latest/fleet/version`'s
-  `revision` with the RC branch, and check `GET /debug/migrations` (status 2 = all
+- **The instance isn't on the build you think.** The instances redeploy every
+  night (`playwright/CLAUDE.md`'s *the instances' build* says from which branch) and a
+  failed deploy is silent. Compare `GET /api/latest/fleet/version`'s `revision` with
+  that branch's head, and check `GET /debug/migrations` (status 2 = all
   applied). A renumbered migration stranded both instances on 2026-09-29 → `infra-env`.
 - **`Error 1114 … The table '/tmp/#sql…' is full`** — MySQL's TempTable ceiling,
   under concurrent `vulnerable=true` software-titles queries → `infra-env`. A

@@ -5,7 +5,7 @@ import { Page, Locator, expect } from '@playwright/test';
  * Add software view. "Apple (...)" covers VPP for macOS/iOS/iPadOS;
  * "Android" switches the form to the Managed Google Play picker.
  */
-export type AppStorePlatformLabel = 'Apple (macOS, iOS, and iPadOS)' | 'Android';
+export type AppStorePlatformLabel = 'Apple (macOS, iOS, iPadOS, and tvOS)' | 'Android';
 
 /**
  * Platform combobox shown on `/software/add/app-store`. Backed by Fleet's

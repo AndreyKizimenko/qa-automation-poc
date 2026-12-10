@@ -1,5 +1,6 @@
 import { Page, Locator, Download, expect } from '@playwright/test';
 import { Navbar } from '../components/Navbar';
+import { TargetsInput } from '../components/TargetsInput';
 
 /** Which live run the page belongs to: a report's or a policy's. */
 export type LiveRunKind = 'report' | 'policy';
@@ -32,7 +33,10 @@ export class ReportLivePage {
   readonly heading: Locator;
   readonly runButton: Locator;
   readonly cancelButton: Locator;
-  /** Rows of the selected-targets table on the "Select targets" screen. */
+  /**
+   * Rows of the host picker's table on the "Select targets" screen: the
+   * selected hosts while nothing is typed in its search.
+   */
   readonly targetRows: Locator;
   /**
    * "N hosts targeted (P% online)" under the picker. Rendered as role-less
@@ -41,7 +45,7 @@ export class ReportLivePage {
    */
   readonly targetsTotalCount: Locator;
   /** "Target specific hosts": a host search whose results are picked by clicking a row. */
-  readonly hostSearch: Locator;
+  readonly hostPicker: TargetsInput;
 
   // Run screen.
   readonly runningHeading: Locator;
@@ -74,12 +78,12 @@ export class ReportLivePage {
     this.heading = page.getByRole('heading', { name: 'Select targets', level: 1 });
     this.runButton = page.getByRole('button', { name: 'Run', exact: true });
     this.cancelButton = page.getByRole('button', { name: 'Cancel', exact: true });
-    this.targetRows = page.getByRole('table').locator('tbody').getByRole('row');
+    this.hostPicker = new TargetsInput(page);
+    this.targetRows = this.hostPicker.rows;
     // The picker takes its page's base class, so the count's class differs by kind.
     this.targetsTotalCount = page.locator(
       kind === 'report' ? '.run-query-page__targets-total-count' : '.live-policy-page__targets-total-count',
     );
-    this.hostSearch = page.getByPlaceholder('Search name, user email, hostname, UUID, serial number, or IP address');
 
     const kindLabel = kind === 'report' ? 'Report' : 'Policy';
     this.runningHeading = page.getByRole('heading', { name: `Running ${kind}`, level: 1 });
@@ -131,19 +135,12 @@ export class ReportLivePage {
   }
 
   /**
-   * Adds one host to the targets by searching for it and clicking its result. The
-   * results drop down in a table of their own beside the selected-hosts table,
-   * and only the dropdown wrapper's class tells the two apart.
+   * Adds one host to the targets by searching for its display name and clicking
+   * its result. The search then ends and the host is listed with the selected
+   * targets.
    */
   async targetHost(displayName: string): Promise<void> {
-    await this.hostSearch.fill(displayName);
-    const result = this.page
-      .locator('.targets-input__hosts-search-dropdown')
-      .getByRole('row')
-      .filter({ hasText: displayName });
-    await expect(result).toHaveCount(1);
-    await result.click();
-    await expect(this.targetRows.filter({ hasText: displayName })).toHaveCount(1);
+    await this.hostPicker.add(displayName);
   }
 
   /** Starts the run; leaves the browser on the streaming results screen. */
