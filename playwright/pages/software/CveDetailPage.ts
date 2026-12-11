@@ -7,12 +7,18 @@ import { Navbar } from '../components/Navbar';
 /**
  * /software/vulnerabilities/:cve — detail page for a specific CVE.
  * Shows CVE metadata (severity, probability, published/detected dates),
- * a link to the NVD page, and a table of vulnerable software versions.
+ * a link to the NVD page, and up to two tables of what the CVE affects: a
+ * "Vulnerable OS" card, when it affects an operating system, above a
+ * "Vulnerable software" card, when it affects software. A CVE in WebKit, say,
+ * has both (macOS and Safari).
  */
 export class CveDetailPage {
   readonly page: Page;
   readonly navbar: Navbar;
-  readonly table: DataTable;
+  /** The "Vulnerable OS" card's table: one row per OS version. "View all hosts" filters by `os_version_id`. */
+  readonly osTable: DataTable;
+  /** The "Vulnerable software" card's table: one row per software version. "View all hosts" filters by `software_version_id`. */
+  readonly softwareTable: DataTable;
 
   /** Summary term/value pairs — Severity, Probability of exploit, Detected, Affected hosts. */
   readonly summary: DataSet;
@@ -21,12 +27,16 @@ export class CveDetailPage {
   readonly affectedHostsLabel: Locator;
   readonly description: Locator;
   readonly nvdLink: Locator;
+  readonly vulnerableOsHeading: Locator;
   readonly vulnerableSoftwareHeading: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.navbar = new Navbar(page);
-    this.table = new DataTable(page);
+    // Each card is a role-less `Card` wrapper; its component's base class is the
+    // only thing that separates the two tables, which share their columns.
+    this.osTable = new DataTable(page, page.locator('.software-vuln-os-versions'));
+    this.softwareTable = new DataTable(page, page.locator('.software-vuln-software-versions'));
 
     this.summary = new DataSet(page);
 
@@ -35,6 +45,11 @@ export class CveDetailPage {
     // Premium-only.
     this.description = page.locator('.software-vuln-summary__description');
     this.nvdLink = page.getByRole('link', { name: 'Visit NVD page' });
+    this.vulnerableOsHeading = page.getByRole('heading', {
+      level: 2,
+      name: 'Vulnerable OS',
+      exact: true,
+    });
     this.vulnerableSoftwareHeading = page.getByRole('heading', {
       level: 2,
       name: 'Vulnerable software',
@@ -55,30 +70,26 @@ export class CveDetailPage {
   }
 
   /** Name, Version and Hosts of one row of the Vulnerable software table. */
-  async softwareRowValues(row: Locator): Promise<{
-    name: string;
-    version: string;
-    hosts: number;
-  }> {
-    const read = async (column: string): Promise<string> =>
-      (await (await this.table.cellByColumn(row, column)).innerText()).trim();
-    const hosts = await read('Hosts');
-    return {
-      name: await read('Name'),
-      version: await read('Version'),
-      hosts: Number(hosts.replace(/,/g, '')),
-    };
+  async softwareRowValues(row: Locator): Promise<AffectedRow> {
+    return rowValues(this.softwareTable, row);
+  }
+
+  /** Name ("macOS"), Version ("14.1.2") and Hosts of one row of the Vulnerable OS table. */
+  async osRowValues(row: Locator): Promise<AffectedRow> {
+    return rowValues(this.osTable, row);
   }
 
   /**
-   * Follows a vulnerable-software row out to the hosts running that exact
-   * version. "View all hosts" is a `row-hover-button` Fleet keeps hidden until
-   * the row is hovered, so the click goes through `clickHoverAction` to survive
-   * a hover lost to a re-render.
+   * Follows a row of either table out to the Hosts list, filtered to the
+   * hosts running that version; which filter (`software_version_id` or
+   * `os_version_id`) is the caller's to assert. "View all hosts" is a
+   * `row-hover-button` Fleet keeps hidden until the row is hovered, so the
+   * click goes through `clickHoverAction` to survive a hover lost to a
+   * re-render.
    */
   async viewAllHostsFor(row: Locator): Promise<void> {
     await clickHoverAction(row, row.getByText('View all hosts'));
-    await expect(this.page).toHaveURL(/\/hosts\/manage\?.*software_version_id=\d+/);
+    await expect(this.page).toHaveURL(/\/hosts\/manage\?/);
   }
 
   async goto(cve: string): Promise<void> {
@@ -122,6 +133,25 @@ export class CveDetailPage {
       await newPage.close();
     }
 
-    await expect(this.table.firstRow).toBeVisible();
+    // A CVE lists what it affects in one card or both.
+    await expect(this.osTable.firstRow.or(this.softwareTable.firstRow).first()).toBeVisible();
   }
+}
+
+/** One row of either "affected" table: both have Name, Version and Hosts columns. */
+export interface AffectedRow {
+  name: string;
+  version: string;
+  hosts: number;
+}
+
+async function rowValues(table: DataTable, row: Locator): Promise<AffectedRow> {
+  const read = async (column: string): Promise<string> =>
+    (await (await table.cellByColumn(row, column)).innerText()).trim();
+  const hosts = await read('Hosts');
+  return {
+    name: await read('Name'),
+    version: await read('Version'),
+    hosts: Number(hosts.replace(/,/g, '')),
+  };
 }

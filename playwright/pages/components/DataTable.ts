@@ -42,6 +42,11 @@ export async function waitForTableSettled(page: Page, timeout = 90_000): Promise
  * `waitForSettled()` before any read: Fleet leaves the previous result on
  * screen under a translucent overlay for the whole request, so a read taken
  * mid-fetch reports stale rows rather than an empty table.
+ *
+ * A page that renders more than one table passes the container of the one it
+ * means as `scope` (the CVE page's "Vulnerable OS" and "Vulnerable software"
+ * cards). Its rows, headers and empty state are then that container's; the
+ * loading overlay stays page-wide, since `waitForSettled` waits for every list.
  */
 export class DataTable {
   readonly page: Page;
@@ -59,15 +64,16 @@ export class DataTable {
   /** Present only while the table's request is in flight. */
   readonly loadingOverlay: Locator;
 
-  constructor(page: Page) {
+  constructor(page: Page, scope: Page | Locator = page) {
     this.page = page;
-    this.table = page.getByRole('table');
+    this.table = scope.getByRole('table');
     const tbodyRow = this.table.locator('tbody').getByRole('row');
     this.firstRow = tbodyRow.first();
+    // Rooted at the page: `filter({ has })` resolves it inside each row.
     this.firstRowWithLink = tbodyRow.filter({ has: page.getByRole('link') }).first();
     this.firstRowPrimaryLink = this.firstRowWithLink.getByRole('link').first();
     // EmptyState wrapper has no role.
-    this.emptyState = page.locator('.empty-state');
+    this.emptyState = scope.locator('.empty-state');
     this.loadingOverlay = tableLoadingOverlay(page);
   }
 

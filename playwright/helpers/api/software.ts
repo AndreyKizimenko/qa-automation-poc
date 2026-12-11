@@ -551,18 +551,33 @@ export async function listVulnerabilityHosts(
  * Both gaps are Fleet's aggregates refreshing on their own schedules rather than
  * defects, so the probe is part of how these flows pick a CVE, not a workaround
  * waiting on a fix.
+ *
+ * **`affects` picks by what the page will show.** The page renders a "Vulnerable
+ * OS" card when the CVE affects an operating system and a "Vulnerable software"
+ * card when it affects software; a WebKit CVE has both, and the one sorting first
+ * changes with the data. `affects: 'os'` takes the first CVE with an OS row,
+ * `affects: 'software'` the first with a software row.
+ *
+ * A 204 is the one miss: any other status than 200 throws, so an instance
+ * failing to answer isn't read as "nothing renders" and a skip.
  */
 export async function findRenderableCve(
   request: APIRequestContext,
   cves: string[],
   fleetId: number | undefined,
+  opts: { affects?: 'os' | 'software' } = {},
 ): Promise<string | null> {
   for (const cve of cves) {
     const res = await request.get(apiUrl(`vulnerabilities/${cve}`), {
       headers: authHeaders(),
       params: fleetId === undefined ? undefined : { fleet_id: String(fleetId) },
     });
-    if (res.status() === 200) return cve;
+    if (res.status() === 204) continue;
+    await expectOk(res, `Failed to read ${cve}`);
+    if (!opts.affects) return cve;
+    const body = (await res.json()) as { os_versions?: unknown[] | null; software?: unknown[] | null };
+    const rows = opts.affects === 'os' ? body.os_versions : body.software;
+    if (rows && rows.length > 0) return cve;
   }
   return null;
 }
