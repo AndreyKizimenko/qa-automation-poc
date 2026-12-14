@@ -25,6 +25,7 @@ the filed Fleet issue so we can unblock the moment it's fixed.
 
 | Flow / test | Spec | Scope | Fleet issue | Discovered | Unblock condition |
 |---|---|---|---|---|---|
+| "Vulnerability exposure draws the fleet's daily points as a line"; "each fleet switch empties its own chart dataset, and re-enabling restores both" | [fleet-scoped-cards.spec.ts](../tests/e2e/premium/dashboard/fleet-scoped-cards.spec.ts), [historical-data-collection.spec.ts](../tests/e2e/premium/dashboard/historical-data-collection.spec.ts) | premium: the VMs fleet and a throwaway fleet (every scope fails, All fleets too; free answers the chart with 402) | [fleetdm/fleet#61708](https://github.com/fleetdm/fleet/issues/61708) | 2026-12-11, Fleet `main` 040c11db1c (nightly 48859417424), still on 8bc49932b1 (12-13); both passed on 0b3f933e26 (12-10). `GET /charts/cve` answers `422 Validation Failed` / `The request could not be processed.` (Fleet's redaction of a MySQL error) in ~90 ms for every scope, with or without a CVSS range and at either resolution; the card reads "Something's gone wrong." New in that range: 400c834d26 and b61cb65173 (#60157 work) | `/charts/cve?days=30&resolution=24&tz_offset=0` answers 200 for All fleets and a fleet — then un-skip both and run them |
 
 
 ## Worked around in the suite
