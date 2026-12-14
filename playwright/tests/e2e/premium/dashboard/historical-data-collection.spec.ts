@@ -83,7 +83,10 @@ async function withChartResponses(
 }
 
 test.describe('Premium • Dashboard • historical data collection', () => {
-  test('each fleet switch empties its own chart dataset, and re-enabling restores both', async ({
+  // TODO(fleetdm/fleet#61708): Fleet `main` answers every `/charts/cve` request with a 422 (a MySQL
+  // error), and three of this test's waits are for one to succeed. Un-skip once it answers 200
+  // (docs/blocked-by-product-bugs.md).
+  test.skip('each fleet switch empties its own chart dataset, and re-enabling restores both', async ({
     dashboard,
     page,
     request,

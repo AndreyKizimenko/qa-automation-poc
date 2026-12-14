@@ -22,7 +22,7 @@ import {
   latestActivityId,
   type LibraryTitle,
 } from '@helpers/api';
-import { activityCopy } from '@helpers/activity-copy';
+import { activityCopy, displayedSoftwareName } from '@helpers/activity-copy';
 import { fleetIdFor } from '@helpers/team-scope';
 import type { TeamScope, VppPlatformLabel } from '@pages';
 
@@ -120,17 +120,17 @@ for (const scope of SCOPES) {
 
       // Captured during 'add' for the later steps. `titleName` is what the
       // title page and the Library render: the title's name from when Fleet
-      // first created it. `activityTitle` is what Fleet records in this run's
-      // activities, which for an app-store app is the store's current name.
-      // They part once the vendor renames the app (Bear became "Bear Markdown
-      // Notes & Journal" while its title kept "Bear - Markdown Notes"), so the
-      // activities are matched by id and the feed by the recorded name.
+      // first created it. `activityTitle` is the name the feed gives this run's
+      // activities, built from what they record (`displayedSoftwareName`),
+      // which for an app-store app is the store's current name. They part once
+      // the vendor renames the app (Bear became "Bear Markdown Notes & Journal"
+      // while its title kept "Bear - Markdown Notes"), so the activities are
+      // matched by id and the feed by the recorded name.
       let titleName: string;
       let activityTitle: string;
       let titleId: number;
       // Installer file name (Fleet's activity `software_package` detail),
-      // custom/FMA cases only: the feed renders it in place of the title, and
-      // a package's delete activity is matched on it.
+      // custom/FMA cases only: a package's delete activity is matched on it.
       let packageName: string;
       // An app-store app's store id and platform as its add activity records
       // them: its delete activity carries no title id, so it's matched on these.
@@ -245,11 +245,12 @@ for (const scope of SCOPES) {
         );
         const details = activity.details as {
           software_title?: string;
+          software_display_name?: string;
           software_package?: string;
           app_store_id?: string;
           platform?: string;
         };
-        activityTitle = details.software_title ?? '';
+        activityTitle = displayedSoftwareName(details.software_title ?? '', details.software_display_name);
         expect(activityTitle.length).toBeGreaterThan(0);
 
         if (c.kind === 'custom' || c.kind === 'fma') {
@@ -398,8 +399,8 @@ for (const scope of SCOPES) {
         const matchers = appStoreActivity
           ? [activityCopy.appStoreApp.added(appStoreActivity), activityCopy.appStoreApp.deleted(appStoreActivity)]
           : [
-              activityCopy.software.added({ packageName, scope }),
-              activityCopy.software.deleted({ packageName, scope }),
+              activityCopy.software.added({ name: activityTitle, scope }),
+              activityCopy.software.deleted({ name: activityTitle, scope }),
             ];
         await dashboard.expectActivities(matchers);
       });

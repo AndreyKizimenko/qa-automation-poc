@@ -20,6 +20,19 @@ function esc(s: string): string {
 }
 
 /**
+ * The name the feed gives a software title in its add, edit and delete
+ * activities: the title's display name when it has one that renders, else
+ * its name. Pass the activity's `software_title` and `software_display_name`.
+ * Fleet also maps a few awkward names (`microsoft.companyportal`) that no
+ * spec uploads, so this leaves them out.
+ *
+ * @see frontend/pages/SoftwarePage/helpers.tsx getDisplayedSoftwareName
+ */
+export function displayedSoftwareName(title: string, displayName?: string | null): string {
+  return displayName && /[^\s\p{Cc}\p{Cf}]/u.test(displayName) ? displayName : title;
+}
+
+/**
  * Scope-suffix for policies/reports — Fleet renders:
  *   team_id === -1 → " globally"
  *   team_id === 0 (policy only) → " for Unassigned"
@@ -165,19 +178,20 @@ export const activityCopy = {
       new RegExp(`ran the ${esc(name)} script on ${hostCount} hosts?\\.`),
   },
 
-  // Custom packages + Fleet-Maintained Apps. The feed shows the installer
-  // file (Fleet's activity `software_package` detail — e.g. `gh_2.92.0.pkg`),
-  // not the human-readable title. Symmetric add/delete scope suffix.
+  // Custom packages + Fleet-Maintained Apps. The feed shows the title as the
+  // software list does (`displayedSoftwareName` of the activity's
+  // `software_title` and `software_display_name`), not the installer file.
+  // Symmetric add/delete scope suffix.
   software: {
-    /** @see frontend/.../GlobalActivityItem.tsx:1349 — `added <b>PACKAGE</b> to <scope>.` */
-    added: ({ packageName, scope }: { packageName: string; scope: TeamScope }) =>
-      new RegExp(`added ${esc(packageName)} to ${scriptScope(scope)}\\.`),
-    /** @see frontend/.../GlobalActivityItem.tsx:1448 — `edited <b>PACKAGE</b> on <scope>.` */
-    edited: ({ packageName, scope }: { packageName: string; scope: TeamScope }) =>
-      new RegExp(`edited ${esc(packageName)} on ${scriptScope(scope)}\\.`),
-    /** @see frontend/.../GlobalActivityItem.tsx:1379 — `deleted <b>PACKAGE</b> from <scope>.` */
-    deleted: ({ packageName, scope }: { packageName: string; scope: TeamScope }) =>
-      new RegExp(`deleted ${esc(packageName)} from ${scriptScope(scope)}\\.`),
+    /** @see frontend/.../GlobalActivityItem.tsx:1638 — `added <b>TITLE</b> to <scope>.` */
+    added: ({ name, scope }: { name: string; scope: TeamScope }) =>
+      new RegExp(`added ${esc(name)} to ${scriptScope(scope)}\\.`),
+    /** @see frontend/.../GlobalActivityItem.tsx:1658 — `edited <b>TITLE</b> on <scope>.` */
+    edited: ({ name, scope }: { name: string; scope: TeamScope }) =>
+      new RegExp(`edited ${esc(name)} on ${scriptScope(scope)}\\.`),
+    /** @see frontend/.../GlobalActivityItem.tsx:1678 — `deleted <b>TITLE</b> from <scope>.` */
+    deleted: ({ name, scope }: { name: string; scope: TeamScope }) =>
+      new RegExp(`deleted ${esc(name)} from ${scriptScope(scope)}\\.`),
   },
 
   // Custom MDM commands (`fleetctl mdm run-command`, POST /commands/run). A

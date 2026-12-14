@@ -23,7 +23,7 @@
 import * as path from 'path';
 import { test, expect } from '@fixtures';
 import { assertActivity, deleteLibraryTitlesWhere, getSoftwarePackage } from '@helpers/api';
-import { activityCopy } from '@helpers/activity-copy';
+import { activityCopy, displayedSoftwareName } from '@helpers/activity-copy';
 
 const SCOPE = 'Unassigned' as const;
 const FLEET_ID = 0;
@@ -34,9 +34,9 @@ test.describe('Software edit — custom package self-service (Unassigned)', () =
 
   let titleId: number;
   let titleName: string;
-  // Installer filename — Fleet's activity `software_package` detail, which the
-  // dashboard feed renders (not the human-readable title).
-  let packageName: string;
+  // The name the dashboard feed gives the title, built from what its add
+  // activity records (`displayedSoftwareName`).
+  let feedName: string;
 
   test('add', async ({
     dashboard,
@@ -87,8 +87,9 @@ test.describe('Software edit — custom package self-service (Unassigned)', () =
       'added_software',
       (d) => d.software_title === titleName,
     );
-    packageName = (activity.details as { software_package?: string }).software_package ?? '';
-    expect(packageName.length).toBeGreaterThan(0);
+    const details = activity.details as { software_title?: string; software_display_name?: string };
+    feedName = displayedSoftwareName(details.software_title ?? '', details.software_display_name);
+    expect(feedName.length).toBeGreaterThan(0);
   });
 
   test('edit — enabling Self-service persists', async ({ softwareTitleDetail, request }) => {
@@ -117,9 +118,9 @@ test.describe('Software edit — custom package self-service (Unassigned)', () =
   test('activity feed shows add → edit → delete', async ({ dashboard }) => {
     await dashboard.goto();
     await dashboard.expectActivities([
-      activityCopy.software.added({ packageName, scope: SCOPE }),
-      activityCopy.software.edited({ packageName, scope: SCOPE }),
-      activityCopy.software.deleted({ packageName, scope: SCOPE }),
+      activityCopy.software.added({ name: feedName, scope: SCOPE }),
+      activityCopy.software.edited({ name: feedName, scope: SCOPE }),
+      activityCopy.software.deleted({ name: feedName, scope: SCOPE }),
     ]);
   });
 });
