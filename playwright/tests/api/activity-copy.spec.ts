@@ -9,7 +9,7 @@
  * `@playwright/test` directly so the page-object fixtures aren't needed.
  */
 import { test, expect } from '@playwright/test';
-import { activityCopy } from '@helpers/activity-copy';
+import { activityCopy, displayedSoftwareName } from '@helpers/activity-copy';
 
 const NAME = 'demo';
 const EMAIL = 'qa-test-123@fleetdm.com';
@@ -106,21 +106,33 @@ test.describe('activityCopy', () => {
       .test(`deleted script ${NAME} from the Workstations fleet.`)).toBe(true);
   });
 
-  test('software.* — add/delete "to"/"from", edit "on"; package filename verbatim', () => {
-    const pkg = 'gh_2.92.0_macOS_universal.pkg';
-    expect(activityCopy.software.added({ packageName: pkg, scope: 'Unassigned' })
-      .test(`added ${pkg} to unassigned.`)).toBe(true);
-    expect(activityCopy.software.deleted({ packageName: pkg, scope: 'Unassigned' })
-      .test(`deleted ${pkg} from unassigned.`)).toBe(true);
-    expect(activityCopy.software.added({ packageName: pkg, scope: 'Workstations' })
-      .test(`added ${pkg} to the Workstations fleet.`)).toBe(true);
-    expect(activityCopy.software.deleted({ packageName: pkg, scope: 'Workstations' })
-      .test(`deleted ${pkg} from the Workstations fleet.`)).toBe(true);
+  test('software.* — add/delete "to"/"from", edit "on"; the title, not the package file', () => {
+    const title = 'Sublime Text';
+    expect(activityCopy.software.added({ name: title, scope: 'Unassigned' })
+      .test(`added ${title} to unassigned.`)).toBe(true);
+    expect(activityCopy.software.deleted({ name: title, scope: 'Unassigned' })
+      .test(`deleted ${title} from unassigned.`)).toBe(true);
+    expect(activityCopy.software.added({ name: title, scope: 'Workstations' })
+      .test(`added ${title} to the Workstations fleet.`)).toBe(true);
+    expect(activityCopy.software.deleted({ name: title, scope: 'Workstations' })
+      .test(`deleted ${title} from the Workstations fleet.`)).toBe(true);
     // Edit uses the "on" preposition (not "to"/"from"); unassigned drops "the".
-    expect(activityCopy.software.edited({ packageName: pkg, scope: 'Unassigned' })
-      .test(`edited ${pkg} on unassigned.`)).toBe(true);
-    expect(activityCopy.software.edited({ packageName: pkg, scope: 'Workstations' })
-      .test(`edited ${pkg} on the Workstations fleet.`)).toBe(true);
+    expect(activityCopy.software.edited({ name: title, scope: 'Unassigned' })
+      .test(`edited ${title} on unassigned.`)).toBe(true);
+    expect(activityCopy.software.edited({ name: title, scope: 'Workstations' })
+      .test(`edited ${title} on the Workstations fleet.`)).toBe(true);
+    // The installer file is not the name the feed shows.
+    expect(activityCopy.software.added({ name: title, scope: 'Unassigned' })
+      .test('added sublime-text_build-4200_amd64.deb to unassigned.')).toBe(false);
+  });
+
+  test('displayedSoftwareName — a display name that renders wins, else the title', () => {
+    expect(displayedSoftwareName('Sublime Text', 'Editor')).toBe('Editor');
+    expect(displayedSoftwareName('Sublime Text', '')).toBe('Sublime Text');
+    expect(displayedSoftwareName('Sublime Text', null)).toBe('Sublime Text');
+    expect(displayedSoftwareName('Sublime Text', undefined)).toBe('Sublime Text');
+    // Whitespace and invisible format characters don't render, so the title shows.
+    expect(displayedSoftwareName('Sublime Text', ' \u200b ')).toBe('Sublime Text');
   });
 
   test('appStoreApp.* — (Platform) suffix + asymmetric Unassigned scope', () => {
