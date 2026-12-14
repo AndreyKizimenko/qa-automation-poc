@@ -671,27 +671,24 @@ async function orbitPid(request: APIRequestContext, hostId: number, platform: Vm
 }
 
 /**
- * fleetd comes back by itself after its process is killed. The service manager its package set up restarts
- * it: systemd (`Restart=always`, after a second), launchd (`KeepAlive`, within ten) or the Windows service's
- * recovery actions (after a second). A script reads orbit's PID, a second kills orbit ten seconds after it
- * ends, and the test then runs the first again until it reads another PID. That it runs at all says the new
- * process takes scripts and sends their results. Both tiers' specs declare it last of a host's smokes, so the
- * restart reaches none of the others. Not for ChromeOS ({@link takesScripts}).
+ * How long {@link restartFleetd} can take: two script round trips, then the poll across the restart, its five
+ * minutes plus one attempt of up to three that started just before they ran out. A test that restarts fleetd
+ * adds it to its timeout, so a host that never comes back fails with the poll's message.
  */
-async function selfHealing(
-  { hostDetails, request }: { hostDetails: HostDetailsPage; request: APIRequestContext },
-  subject: Subject,
-): Promise<void> {
-  // Two script round trips, then the poll across the restart: its five minutes, plus one attempt of up to
-  // three that started just before they ran out, so a host that never comes back fails with the poll's message.
-  test.setTimeout(600_000);
-  const { entry } = subject;
-  if (!isVmLabHost(entry)) throw new Error(`[os-smokes] ${entry.name} runs no fleetd to restart`);
-  const host = await hostOf(request, subject);
-  const before = await orbitPid(request, host.id, entry.platform);
+export const FLEETD_RESTART_BUDGET = 600_000;
+
+/**
+ * Kills fleetd's process and waits until its service manager has started it again: systemd
+ * (`Restart=always`, after a second), launchd (`KeepAlive`, within ten) or the Windows service's recovery
+ * actions (after a second). A script reads orbit's PID, a second kills orbit ten seconds after it ends, and the
+ * first then runs again until it reads another PID. That it runs at all says the new process takes scripts and
+ * sends their results. Up to {@link FLEETD_RESTART_BUDGET}.
+ */
+export async function restartFleetd(request: APIRequestContext, host: SmokeHost, platform: VmPlatform): Promise<void> {
+  const before = await orbitPid(request, host.id, platform);
 
   await test.step('a script kills fleetd, ten seconds after it has ended', async () => {
-    const { exitCode, output } = await runAdHocScript(request, host.id, killOrbitScript(entry.platform));
+    const { exitCode, output } = await runAdHocScript(request, host.id, killOrbitScript(platform));
     expect(exitCode, output).toBe(0);
     expect(parseOrbitPid(output), 'the PID the kill script read').toBe(before);
   });
@@ -699,13 +696,29 @@ async function selfHealing(
   await test.step('fleetd is back, under another process, and runs a script', async () => {
     // A script that reaches the host before the kill reads the old PID; the next one waits out the restart.
     await expect
-      .poll(() => orbitPid(request, host.id, entry.platform), {
+      .poll(() => orbitPid(request, host.id, platform), {
         message: `fleetd on ${host.displayName} never came back under another process`,
         timeout: 300_000,
         intervals: [5_000],
       })
       .not.toBe(before);
   });
+}
+
+/**
+ * fleetd comes back by itself after its process is killed ({@link restartFleetd}), and the host is still
+ * enrolled and online after it. Both tiers' specs declare it last of a host's smokes, so the restart reaches
+ * none of the others. Not for ChromeOS ({@link takesScripts}).
+ */
+async function selfHealing(
+  { hostDetails, request }: { hostDetails: HostDetailsPage; request: APIRequestContext },
+  subject: Subject,
+): Promise<void> {
+  test.setTimeout(FLEETD_RESTART_BUDGET);
+  const { entry } = subject;
+  if (!isVmLabHost(entry)) throw new Error(`[os-smokes] ${entry.name} runs no fleetd to restart`);
+  const host = await hostOf(request, subject);
+  await restartFleetd(request, host, entry.platform);
 
   await test.step('the host is still enrolled, and online', async () => {
     await hostDetails.goto(host.id);

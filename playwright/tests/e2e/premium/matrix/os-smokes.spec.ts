@@ -24,7 +24,7 @@
  *   | It answers a passing and a failing policy, and its Policies tab shows both | ChromeOS |
  *   | A custom package installs and the inventory lists it; it uninstalls and the inventory drops it | every VM (a tarball has no inventory) |
  *   | A policy's automation installs a package on a host that fails it | one `.deb` host, one `.rpm` host |
- *   | It runs fleetd's edge build; on a fleet that pins the release before it, fleetd goes back to that release, runs a script and Fleet shows it; back on its own fleet it returns to edge | a pool VM of each version |
+ *   | It runs fleetd's edge build; on a fleet that pins the release before it, fleetd goes back to that release, runs a script and Fleet shows it; back on its own fleet it returns to edge (on Windows from a release before 1.65.0, after its service restarts) | a pool VM of each version |
  *   | fleetd, killed, is started again by its service manager; a script runs under the new process, and the host stays enrolled and online | every VM |
  *
  * Premium only, in the `premium-matrix` project: its own invocation after the
@@ -46,6 +46,20 @@
  * Unassigned at worst, where fleetd keeps the pinned release, since Fleet sends
  * no channels for a fleet that declares none. The cleanup's return of each lab
  * host to its fleet then brings it back to edge.
+ *
+ * **On Windows, a return from a release before 1.65.0 takes a restart.** From
+ * 1.65.0 fleetd names its Installed apps entry "Fleet", not "Fleet osquery"
+ * (fleetdm/fleet#58321), and an older orbit finds its uninstall key only by the
+ * old name. So back on edge, the pinned orbit links edge's build, fails to record
+ * its version in the registry, and goes on running the pinned release; the rename's
+ * story, fleetdm/fleet#56803, lists this as a known limitation that one service
+ * restart clears. The test asserts that state (edge's orbit linked, the pinned
+ * orbit running, edge's Fleet Desktop), then kills fleetd as the self-healing
+ * smoke does and waits for edge. Once the release before edge is 1.65.0 or later,
+ * the Windows VM returns by itself like the others (`returnNeedsRestart`). A test
+ * that dies after the pin can leave the VM on the pinned orbit with edge's linked
+ * until fleetd next restarts: in a full run that is the VM's self-healing smoke,
+ * declared after this one, and until then the test's retry finds it off edge.
  *
  * **Asked for by `os`, never by name or id.** A matrix or ChromeOS host is the
  * manifest's entry for its `os`; a pool version is the worker's own VM of that
@@ -162,13 +176,15 @@ import {
   type PackageScripts,
 } from '@helpers/api';
 import { inertDeb } from '@helpers/deb';
-import { fleetdOnHost, fleetdReleases } from '@helpers/fleetd-releases';
+import { fleetdOnHost, fleetdReleases, orbitLinkedChannel, returnNeedsRestart } from '@helpers/fleetd-releases';
 import { isVmLabHost, type LabHost } from '@helpers/lab-hosts';
 import {
+  FLEETD_RESTART_BUDGET,
   GATE,
   isChromebook,
   liveReportTitle,
   requireLinuxSubjects,
+  restartFleetd,
   smoke,
   smokeDetails,
   smokeSubjects,
@@ -596,11 +612,16 @@ function smokesOf(subject: Subject): void {
         cleanup,
         request,
       }) => {
-        // Two restarts of fleetd, each with its download, a script, and a detail refresh.
-        test.setTimeout(900_000);
+        const releases = await fleetdReleases(request, entry.platform);
+        const { edge, previous } = releases;
+        // On Windows from a release before 1.65.0, fleetd starts edge's build only after its service restarts.
+        const restartToReturn = returnNeedsRestart(entry.platform, releases);
+        // Two restarts of fleetd, each with its download, a script, and a detail refresh. A return that needs a
+        // restart waits for the link (as long as a download) and the release fleetd keeps running, then restarts
+        // it and waits for edge, which is already on disk.
+        test.setTimeout(restartToReturn ? 900_000 + 420_000 + 60_000 + FLEETD_RESTART_BUDGET : 900_000);
         const host = await hostOf(request, subject, false, { exclude: FLEETD_NOT_UPDATING });
         const home = host.fleetId!;
-        const { edge, previous } = await fleetdReleases(request, entry.platform);
         // A headless host has no Fleet Desktop to ask.
         const desktop = entry.desktop !== 'none';
         // fleetd restarts more than once on a channel change (orbit, then the components it updates), and
@@ -657,10 +678,35 @@ function smokesOf(subject: Subject): void {
           await expect(hostDetails.vitals.value('Agent')).toContainText(previous);
         });
 
-        await test.step(`back on its own fleet, fleetd returns to ${edge}`, async () => {
-          await transferHosts(request, home, [host.id]);
-          await runs(edge);
-        });
+        if (restartToReturn) {
+          // fleetd's updater links edge's orbit, fails to record its version in the registry, and carries on
+          // under the old release, which then starts edge's Fleet Desktop: an update that succeeded would have
+          // exited before starting it (`helpers/fleetd-releases.ts`).
+          await test.step(`back on its own fleet, fleetd ${previous} links ${edge}'s orbit and goes on running (fleetdm/fleet#56803)`, async () => {
+            await transferHosts(request, home, [host.id]);
+            // A script that reaches fleetd while it restarts for the channel change can fail: the poll asks again.
+            await expect
+              .poll(() => orbitLinkedChannel(request, host.id).catch(() => 'unreadable'), {
+                message: `fleetd on ${host.displayName} never linked edge's orbit`,
+                timeout: 420_000,
+                intervals: [10_000],
+              })
+              .toBe('edge');
+            await expect
+              .poll(running, { message: `fleetd on ${host.displayName} didn't go on running ${previous}`, timeout: 60_000, intervals: [10_000] })
+              .toBe(desktop ? `orbit ${previous}, Fleet Desktop ${edge}` : `orbit ${previous}`);
+          });
+
+          await test.step(`after its service restarts, fleetd runs ${edge}`, async () => {
+            await restartFleetd(request, host, entry.platform);
+            await runs(edge);
+          });
+        } else {
+          await test.step(`back on its own fleet, fleetd returns to ${edge}`, async () => {
+            await transferHosts(request, home, [host.id]);
+            await runs(edge);
+          });
+        }
       });
     }
 
