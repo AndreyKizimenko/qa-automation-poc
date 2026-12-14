@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """QA day: find a product group's bugs in a milestone that still need QA and tag them ~assisting qa.
 
-Dry run by default (prints the board and the plan). --apply adds the label to the planned bugs.
+Dry run by default: prints the board and a numbered list of every ticket change.
+--apply --add N,N[,…] [--remove N,…] makes exactly those changes, re-checking each against live data first.
 """
 import argparse, json, re, subprocess, sys
 from collections import Counter, defaultdict
@@ -110,38 +111,83 @@ def report(rows, team, milestone, applied):
             tag = " · unreleased bug" if r["unreleased"] else ""
             L.append(f"- [#{r['number']}]({r['url']}) {r['title']} — {r['status']} · {who}{tag}")
 
-    verb = "Tagged" if applied else "To tag"
-    section(f"🔸 {verb} `{LABEL}`", [r for r in rows if r["action"] == "add"], "Nothing new to tag.")
-    section(f"Already `{LABEL}`", [r for r in rows if r["action"] == "already"])
+    if applied is not None:  # the dry run lists its changes in plan() instead
+        section(f"🔸 Tagged `{LABEL}` this run", [r for r in rows if r.get("done") == "add"], "Nothing tagged.")
+        section(f"Label removed this run", [r for r in rows if r.get("done") == "remove"])
+    section(f"Already `{LABEL}`", [r for r in rows if r["action"] == "already" and not r.get("done")])
     section("⚠️ Closed but not in Ready for release/Done (not tagged)", [r for r in rows if r["action"] == "closed-unfinished"])
     section(f"⚠️ Finished but still `{LABEL}` (label can come off)", [r for r in rows if r["action"] == "stale"])
     section("✔️ Stories awaiting QA", [r for r in rows if r["kind"] == "story" and r["status"] == "awaiting qa"])
     return "\n".join(L)
 
 
+def plan(rows):
+    """Every ticket change the run would make, numbered, plus the optional label removals."""
+    adds = sorted((r for r in rows if r["action"] == "add"), key=lambda r: r["number"])
+    stale = sorted((r for r in rows if r["action"] == "stale"), key=lambda r: r["number"])
+    L = ["", "## 📝 Changes to apply", ""]
+    if not adds:
+        L.append("None: every unfinished open bug already has the label.")
+    else:
+        L += ["| | ticket | change | column | assignee |", "|---:|---|---|---|---|"]
+        for i, r in enumerate(adds, 1):
+            who = ", ".join("@" + a for a in r["assignees"]) or "unassigned"
+            L.append(f"| {i} | [#{r['number']}]({r['url']}) {r['title'][:70]} | add `{LABEL}` | {r['status']} | {who} |")
+        L += ["", f"**{len(adds)} tickets, label added only** — no comments, assignees, columns or other labels change."]
+    if stale:
+        L += ["", f"Not included unless asked — remove `{LABEL}` from finished bugs: "
+              + ", ".join(f"[#{r['number']}]({r['url']}) ({r['status']})" for r in stale)]
+    L += ["", "Apply with: `--apply --add " + (",".join(str(r["number"]) for r in adds) or "-") + "`"
+          + (" (optionally `--remove " + ",".join(str(r["number"]) for r in stale) + "`)" if stale else "")]
+    return "\n".join(L)
+
+
+def nums(v):
+    return {int(x) for x in v.replace(" ", "").split(",") if x and x != "-"} if v else set()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("team", choices=sorted(TEAMS))
     p.add_argument("milestone")
-    p.add_argument("--apply", action="store_true", help="add the label to the planned bugs")
+    p.add_argument("--apply", action="store_true", help="make exactly the confirmed changes")
+    p.add_argument("--add", default="", help="comma-separated issue numbers to label (the confirmed plan)")
+    p.add_argument("--remove", default="", help="comma-separated finished issues to unlabel")
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
+    add, remove = nums(a.add), nums(a.remove)
+    if a.apply and not (add or remove):
+        sys.exit("--apply needs --add and/or --remove with the confirmed issue numbers")
 
     rows = classify(fetch(a.team, a.milestone), TEAMS[a.team])
-    failed = []
+    results = []
     if a.apply:
-        for r in rows:
-            if r["action"] == "add":
-                res = subprocess.run(["gh", "issue", "edit", str(r["number"]), "-R", REPO, "--add-label", LABEL],
-                                     capture_output=True, text=True)
-                if res.returncode:
-                    failed.append((r["number"], res.stderr.strip()))
+        by_num = {r["number"]: r for r in rows}
+        # Re-checked against live data: anything that changed since the preview is skipped, not forced.
+        for n in sorted(add | remove):
+            r, op = by_num.get(n), "add" if n in add else "remove"
+            want = "add" if op == "add" else "stale"
+            if not r or r["action"] != want:
+                results.append((n, op, "skipped — " + ("not in this milestone/group" if not r else
+                                f"no longer needs it (now {r['status']}, {r['action'] or 'no change'})")))
+                continue
+            flag = "--add-label" if op == "add" else "--remove-label"
+            res = subprocess.run(["gh", "issue", "edit", str(n), "-R", REPO, flag, LABEL], capture_output=True, text=True)
+            if res.returncode:
+                results.append((n, op, "failed — " + res.stderr.strip()))
+            else:
+                r["done"], r["action"] = op, ("already" if op == "add" else "")
+                results.append((n, op, "done"))
     if a.json:
-        print(json.dumps({"rows": rows, "failed": failed}, indent=1))
+        print(json.dumps({"rows": rows, "results": results}, indent=1))
         return
-    print(report(rows, a.team, a.milestone, a.apply))
-    for n, err in failed:
-        print(f"\n⚠️ #{n}: labeling failed — {err}")
+    print(report(rows, a.team, a.milestone, results if a.apply else None))
+    if a.apply:
+        print("\n## Results\n")
+        for n, op, status in results:
+            print(f"- #{n}: {'add' if op == 'add' else 'remove'} `{LABEL}` — {status}")
+    else:
+        print(plan(rows))
 
 
 if __name__ == "__main__":
