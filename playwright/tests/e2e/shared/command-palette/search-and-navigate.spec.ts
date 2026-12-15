@@ -41,6 +41,11 @@ const KEYWORD_QUERIES = [
   { query: 'logout', label: 'Sign out' },
 ];
 
+// The sub-item the sub-item tests drive: Organization settings › Mail (SMTP),
+// Fleet's `settings-org-smtp` row, which lands on /settings/organization/smtp.
+// Its absence checks only mean something while this matches the rendered label.
+const SMTP_SUB_ITEM = 'Mail (SMTP)';
+
 test.describe('Command palette • search and navigate', () => {
   test('typing a query filters the list down to the matching rows', async ({
     palette,
@@ -132,7 +137,7 @@ test.describe('Command palette • search and navigate', () => {
 
     await palette.search('smtp');
 
-    // Two rows: the promoted "SMTP options" sub-item, then its parent. cmdk
+    // Two rows: the promoted "Mail (SMTP)" sub-item, then its parent. cmdk
     // highlights the first row on render, so a single ArrowDown lands on a
     // known row — the exact count is what makes that deterministic.
     const options = palette.list.getByRole('option');
@@ -175,7 +180,7 @@ test.describe('Command palette • search and navigate', () => {
 
     await palette.expandToggle('Organization settings').click();
 
-    await expect(palette.item('SMTP options')).toBeVisible();
+    await expect(palette.item(SMTP_SUB_ITEM)).toBeVisible();
     // The chevron is a nested button inside the row: expanding must not
     // trigger the row's own select handler.
     await expect(palette.dialog).toBeVisible();
@@ -183,7 +188,7 @@ test.describe('Command palette • search and navigate', () => {
 
     await palette.expandToggle('Organization settings').click();
 
-    await expect(palette.item('SMTP options')).toHaveCount(0);
+    await expect(palette.item(SMTP_SUB_ITEM)).toHaveCount(0);
   });
 
   test('arrowing onto a parent expands it and arrowing away collapses it', async ({
@@ -205,11 +210,11 @@ test.describe('Command palette • search and navigate', () => {
     await page.keyboard.press('ArrowDown');
 
     await expect(parent).toHaveAttribute('aria-selected', 'true');
-    await expect(palette.item('SMTP options')).toBeVisible();
+    await expect(palette.item(SMTP_SUB_ITEM)).toBeVisible();
 
     await page.keyboard.press('ArrowUp');
 
-    await expect(palette.item('SMTP options')).toHaveCount(0);
+    await expect(palette.item(SMTP_SUB_ITEM)).toHaveCount(0);
   });
 
   test('hovering a parent does not expand it', async ({ palette, dashboard }) => {
@@ -226,7 +231,7 @@ test.describe('Command palette • search and navigate', () => {
     // shows the hover registered — expansion is gated on the keyboard.
     await expect(parent).toHaveAttribute('aria-selected', 'true');
     await expect(options).toHaveCount(collapsedCount);
-    await expect(palette.item('SMTP options')).toHaveCount(0);
+    await expect(palette.item(SMTP_SUB_ITEM)).toHaveCount(0);
   });
 
   test('a matching sub-item surfaces while its parent stays collapsed', async ({
@@ -238,7 +243,7 @@ test.describe('Command palette • search and navigate', () => {
 
     await palette.search('smtp');
 
-    await expect(palette.item('SMTP options')).toBeVisible();
+    await expect(palette.item(SMTP_SUB_ITEM)).toBeVisible();
     await expect(palette.item('Organization settings')).toBeVisible();
     // The parent's other sub-items stay hidden, so the SMTP row is a search
     // hit rather than the side effect of an expanded parent.
@@ -254,7 +259,7 @@ test.describe('Command palette • search and navigate', () => {
     await palette.open();
     await palette.search('smtp');
 
-    await palette.selectItem('SMTP options');
+    await palette.selectItem(SMTP_SUB_ITEM);
 
     await expect(palette.dialog).toBeHidden();
     // The SMTP tab, not the parent's /settings/organization landing page.
