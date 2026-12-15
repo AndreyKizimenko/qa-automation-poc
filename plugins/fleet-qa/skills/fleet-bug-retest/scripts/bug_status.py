@@ -29,7 +29,9 @@ def ctx_rev(ctx):
         elif on:
             m = re.match(r"^\s+(address|token):\s*(\S+)", l)
             if m: addr, tok = (m[2], tok) if m[1] == "address" else (addr, m[2])
-    req = urllib.request.Request(addr.rstrip("/") + "/api/v1/fleet/version", headers={"Authorization": "Bearer " + tok})
+    # a named User-Agent: Cloudflare in front of an instance 403s urllib's default "Python-urllib/3.x"
+    req = urllib.request.Request(addr.rstrip("/") + "/api/v1/fleet/version",
+                                 headers={"Authorization": "Bearer " + tok, "User-Agent": "fleet-qa-bug-status"})
     d = json.load(urllib.request.urlopen(req, timeout=20))
     return d["revision"], f'{d["branch"]} ({d["revision"][:7]})'
 
