@@ -1,5 +1,5 @@
 /**
- * Settings • Organization → Advanced options.
+ * Settings • Organization → Advanced.
  *
  * The Advanced card's Save is a single bundled write: one `performSave` posts
  * host-lifecycle, activity-retention, features and server-authentication values

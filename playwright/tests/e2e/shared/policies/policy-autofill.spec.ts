@@ -12,7 +12,7 @@
  * customer-visible outage, not a test bug. Nothing is saved: the modal is
  * cancelled.
  *
- * Needs Generative AI on (Settings › Advanced › Features), which is Fleet's
+ * Needs Generative AI on (Settings › AI and MCP), which is Fleet's
  * default and how both instances run; the test checks it first so a disabled
  * setting fails as that, not as an empty field. Both tiers render the same
  * buttons (`SaveNewPolicyModal`), so the spec is shared.
@@ -32,7 +32,7 @@ test.describe('Shared • Policies • AI Autofill', () => {
   }) => {
     test.setTimeout(90_000);
     const { server_settings: serverSettings } = await getAppConfig(request);
-    expect(serverSettings?.ai_features_disabled, 'Generative AI is on (Settings › Advanced › Features)').toBe(false);
+    expect(serverSettings?.ai_features_disabled, 'Generative AI is on (Settings › AI and MCP)').toBe(false);
 
     await dashboard.goto();
     await dashboard.navbar.goToPolicies();

@@ -3,7 +3,7 @@ import { Navbar } from '../components/Navbar';
 import { Toast } from '../components/Toast';
 
 /**
- * /settings/organization/advanced — the Advanced options subpage under
+ * /settings/organization/advanced — the Advanced subpage under
  * Organization settings.
  *
  * One Save covers the whole card: `performSave` posts host-lifecycle,
@@ -48,14 +48,14 @@ export class OrganizationAdvancedPage {
    */
   readonly retentionSectionHeading: Locator;
   readonly hostsOnlineHistoricalCheckbox: Locator;
-  /** Premium-only: free's Advanced options never renders this checkbox. */
+  /** Premium-only: free's Advanced page never renders this checkbox. */
   readonly vulnerabilitiesHistoricalCheckbox: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.navbar = new Navbar(page);
     this.toast = new Toast(page);
-    // The page has no "Advanced options" title of its own — it opens straight
+    // The page has no "Advanced" title of its own — it opens straight
     // into its sections, of which Host lifecycle is the first.
     this.heading = page.getByRole('heading', { name: 'Host lifecycle', exact: true });
 
