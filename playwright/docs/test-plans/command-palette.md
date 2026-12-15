@@ -230,7 +230,7 @@ having. **P3** = nice to have. Tier column: S = shared spec, P = premium, F = fr
 | 17 | Chevron click expands sub-items and does **not** navigate; clicking again collapses | P1 | S |
 | 18 | Arrowing onto a parent auto-expands it; arrowing away collapses it | P2 | S |
 | 19 | **Hovering** a parent does not auto-expand (pointer vs keyboard source) | P2 | S |
-| 20 | While searching, a matching sub-item renders even though its parent is collapsed (`smtp` → SMTP options) | P1 | S |
+| 20 | While searching, a matching sub-item renders even though its parent is collapsed (`smtp` → Mail (SMTP)) | P1 | S |
 | 21 | Selecting a sub-item navigates to the sub-item's path, not the parent's | P1 | S |
 | 21b | Selecting `Vulnerable software` (a Software-inventory sub-item) lands on `/software/inventory?vulnerable=true` with the list rendered — the destination honours the param instead of dropping it on mount | P1 | S |
 | 22 | `Packs` and `Add new pack` appear **only** when the query matches `packs` — absent from an unfiltered list | P2 | S |
