@@ -518,15 +518,27 @@ export async function listVulnerabilityHosts(
   }));
 }
 
+/** A CVE whose detail page renders, as `findRenderableCve` found it. */
+export interface RenderableCve {
+  cve: string;
+  /**
+   * The endpoint's `details_link`: NVD's page for the CVE, or `''` when Fleet has
+   * no NVD publish date for it, and the detail page then shows no "Visit NVD page"
+   * link. `CveDetailPage.assertOk` expects the link from this.
+   */
+  detailsLink: string;
+}
+
 /**
- * First CVE in `cves` that Fleet's CVE detail endpoint can actually render, or
- * null when none of them can.
+ * First CVE in `cves` that Fleet's CVE detail endpoint can actually render, with
+ * the NVD link the page will show for it, or null when none of them can.
  *
  * The software-version page links every CVE Fleet's matcher has attached to the
  * version, but `GET /vulnerabilities/:cve` answers **204** for one that
  * `vulnerability_host_counts` hasn't counted yet — the aggregate refreshes on its
  * own schedule — and the page renders that as "Vulnerability not detected". A
- * CVE NVD hasn't published yet renders normally; only the host count matters.
+ * CVE NVD hasn't published yet renders too, without its NVD link (below); only
+ * the host count decides whether the page renders.
  * So a flow that clicks the top row can land on that empty state.
  *
  * The condition is a race with Fleet's aggregation rather than a property of any
@@ -558,15 +570,25 @@ export async function listVulnerabilityHosts(
  * changes with the data. `affects: 'os'` takes the first CVE with an OS row,
  * `affects: 'software'` the first with a software row.
  *
+ * **The NVD link comes with the answer.** Fleet also matches CVEs from the OS
+ * vendors' feeds, some before NVD publishes them, and its NVD metadata (`cve_meta`)
+ * is loaded on its vulnerabilities cron, on free only since fleetdm/fleet#61080, so
+ * it can lag a match too. For a CVE with no NVD publish date the endpoint answers
+ * `details_link: ""` and the page hides "Visit NVD page", which would open NVD's
+ * "CVE ID Not Found". The page renders the link from this same endpoint, so
+ * `detailsLink` is what it will show. `withNvdLink` takes the first CVE that has
+ * one, for a flow that clicks it.
+ *
  * A 204 is the one miss: any other status than 200 throws, so an instance
- * failing to answer isn't read as "nothing renders" and a skip.
+ * failing to answer isn't read as "nothing renders" and a skip. So does a 200
+ * with no `details_link`, which would leave the page's link unchecked.
  */
 export async function findRenderableCve(
   request: APIRequestContext,
   cves: string[],
   fleetId: number | undefined,
-  opts: { affects?: 'os' | 'software' } = {},
-): Promise<string | null> {
+  opts: { affects?: 'os' | 'software'; withNvdLink?: boolean } = {},
+): Promise<RenderableCve | null> {
   for (const cve of cves) {
     const res = await request.get(apiUrl(`vulnerabilities/${cve}`), {
       headers: authHeaders(),
@@ -574,10 +596,21 @@ export async function findRenderableCve(
     });
     if (res.status() === 204) continue;
     await expectOk(res, `Failed to read ${cve}`);
-    if (!opts.affects) return cve;
-    const body = (await res.json()) as { os_versions?: unknown[] | null; software?: unknown[] | null };
-    const rows = opts.affects === 'os' ? body.os_versions : body.software;
-    if (rows && rows.length > 0) return cve;
+    const body = (await res.json()) as {
+      vulnerability?: { details_link?: unknown };
+      os_versions?: unknown[] | null;
+      software?: unknown[] | null;
+    };
+    const detailsLink = body.vulnerability?.details_link;
+    if (typeof detailsLink !== 'string') {
+      throw new Error(`Fleet's answer for ${cve} carries no vulnerability.details_link`);
+    }
+    if (opts.withNvdLink && !detailsLink) continue;
+    if (opts.affects) {
+      const rows = opts.affects === 'os' ? body.os_versions : body.software;
+      if (!rows || rows.length === 0) continue;
+    }
+    return { cve, detailsLink };
   }
   return null;
 }
