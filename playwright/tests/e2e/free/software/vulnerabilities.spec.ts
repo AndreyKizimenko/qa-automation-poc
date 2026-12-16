@@ -128,20 +128,26 @@ test.describe('Software vulnerabilities', () => {
       // page shows nothing for one not yet in its host counts, and the newest
       // match sorts to the top. Drill into one the detail
       // endpoint can serve, so this covers the click-through rather than racing
-      // Fleet's aggregation.
-      const cveText = await findRenderableCve(
+      // Fleet's aggregation. The probe also says whether the page shows an NVD
+      // link (not for a CVE NVD hasn't published), and the macOS variant, which
+      // follows the link out to NVD, takes a CVE that has one.
+      const clickNvdLink = osKey === 'macos';
+      const cve = await findRenderableCve(
         request,
         await softwareVersionDetail.cveNames(),
         fleetIdFromUrl(page.url()),
+        { withNvdLink: clickNvdLink },
       );
       test.skip(
-        !cveText,
-        'No CVE on this version has a renderable detail page yet',
+        !cve,
+        clickNvdLink
+          ? 'No CVE on this version has a renderable detail page with an NVD link yet'
+          : 'No CVE on this version has a renderable detail page yet',
       );
-      await softwareVersionDetail.clickCve(cveText!);
+      await softwareVersionDetail.clickCve(cve!.cve);
 
       await expect(page).toHaveURL(/\/software\/vulnerabilities\/CVE-/);
-      await cveDetail.assertOk(cveText!, { clickNvdLink: osKey === 'macos' });
+      await cveDetail.assertOk(cve!, { clickNvdLink });
     });
   }
 
@@ -150,6 +156,7 @@ test.describe('Software vulnerabilities', () => {
     vulnerabilitiesList,
     cveDetail,
     page,
+    request,
   }) => {
     await softwareTitles.goto();
     await softwareTitles.gotoVulnerabilitiesTab();
@@ -167,7 +174,11 @@ test.describe('Software vulnerabilities', () => {
     expect(clickedCve).toBe(cveName);
 
     await expect(page).toHaveURL(/\/software\/vulnerabilities\/CVE-/);
-    await cveDetail.assertOk(cveName);
+    // Read the CVE from the endpoint the page renders, for the NVD link it should
+    // show. The list holds only CVEs Fleet has counted hosts for, so it renders.
+    const cve = await findRenderableCve(request, [cveName], fleetIdFromUrl(page.url()));
+    expect(cve, `${cveName} is listed, so its detail page should render`).not.toBeNull();
+    await cveDetail.assertOk(cve!);
   });
 
   for (const osKey of OS_KEYS) {
@@ -214,20 +225,21 @@ test.describe('Software vulnerabilities', () => {
       // page shows nothing for one not yet in its host counts, and the newest
       // match sorts to the top. Drill into one the detail
       // endpoint can serve, so this covers the click-through rather than racing
-      // Fleet's aggregation.
-      const cveText = await findRenderableCve(
+      // Fleet's aggregation. The probe also says whether the page shows an NVD
+      // link: not for a CVE NVD hasn't published.
+      const cve = await findRenderableCve(
         request,
         await softwareVersionDetail.cveNames(),
         fleetIdFromUrl(page.url()),
       );
       test.skip(
-        !cveText,
+        !cve,
         'No CVE on this version has a renderable detail page yet',
       );
-      await softwareVersionDetail.clickCve(cveText!);
+      await softwareVersionDetail.clickCve(cve!.cve);
 
       await expect(page).toHaveURL(/\/software\/vulnerabilities\/CVE-/);
-      await cveDetail.assertOk(cveText!);
+      await cveDetail.assertOk(cve!);
     });
   }
 
@@ -265,7 +277,7 @@ test.describe('Software vulnerabilities', () => {
     const cve = await findRenderableCve(request, listed, fleetIdFromUrl(page.url()), { affects: 'software' });
     test.skip(!cve, 'No listed CVE that affects software has a renderable detail page yet');
 
-    await cveDetail.goto(cve!);
+    await cveDetail.goto(cve!.cve);
     await expect(cveDetail.vulnerableSoftwareHeading).toBeVisible();
     await expect(cveDetail.softwareTable.firstRow).toBeVisible();
 
@@ -317,7 +329,7 @@ test.describe('Software vulnerabilities', () => {
     const cve = await findRenderableCve(request, listed, fleetIdFromUrl(page.url()), { affects: 'os' });
     test.skip(!cve, 'No listed CVE that affects an OS has a renderable detail page yet');
 
-    await cveDetail.goto(cve!);
+    await cveDetail.goto(cve!.cve);
     await expect(cveDetail.vulnerableOsHeading).toBeVisible();
     await expect(cveDetail.osTable.firstRow).toBeVisible();
 

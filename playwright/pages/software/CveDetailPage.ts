@@ -1,4 +1,5 @@
 import { Page, Locator, expect } from '@playwright/test';
+import type { RenderableCve } from '@helpers/api/software';
 import { clickHoverAction } from '../components/clickHoverAction';
 import { DataSet } from '../components/DataSet';
 import { DataTable } from '../components/DataTable';
@@ -7,10 +8,10 @@ import { Navbar } from '../components/Navbar';
 /**
  * /software/vulnerabilities/:cve — detail page for a specific CVE.
  * Shows CVE metadata (severity, probability, published/detected dates),
- * a link to the NVD page, and up to two tables of what the CVE affects: a
- * "Vulnerable OS" card, when it affects an operating system, above a
- * "Vulnerable software" card, when it affects software. A CVE in WebKit, say,
- * has both (macOS and Safari).
+ * a link to the NVD page when NVD has published the CVE, and up to two tables
+ * of what the CVE affects: a "Vulnerable OS" card, when it affects an operating
+ * system, above a "Vulnerable software" card, when it affects software. A CVE
+ * in WebKit, say, has both (macOS and Safari).
  */
 export class CveDetailPage {
   readonly page: Page;
@@ -107,18 +108,35 @@ export class CveDetailPage {
     await expect(this.heading(cve)).toBeVisible({ timeout: 10000 });
   }
 
-  /** `clickNvdLink` actually clicks the link (slow); default just asserts the href. */
-  async assertOk(cve: string, opts: { clickNvdLink?: boolean } = {}): Promise<void> {
-    await this.waitForReady(cve);
+  /**
+   * Checks the page renders the CVE: heading, summary, NVD link, and a row of
+   * what it affects. Fleet shows "Visit NVD page" only for a CVE with an NVD
+   * publish date, so the link is expected exactly when the detail endpoint's
+   * `details_link` is set: pass the CVE as `findRenderableCve` returns it.
+   * `clickNvdLink` follows the link out to NVD (slow) and needs a CVE that has
+   * one (`findRenderableCve`'s `withNvdLink`); by default only its href is checked.
+   */
+  async assertOk(cve: RenderableCve, opts: { clickNvdLink?: boolean } = {}): Promise<void> {
+    if (opts.clickNvdLink && !cve.detailsLink) {
+      throw new Error(`${cve.cve} has no NVD link to click: choose it with findRenderableCve's withNvdLink`);
+    }
+    await this.waitForReady(cve.cve);
 
     await expect(this.detectedLabel).toBeVisible();
     await expect(this.affectedHostsLabel).toBeVisible();
 
-    await expect(this.nvdLink).toBeVisible();
-    await expect(this.nvdLink).toHaveAttribute(
-      'href',
-      `https://nvd.nist.gov/vuln/detail/${cve}`,
-    );
+    if (!cve.detailsLink) {
+      // The heading and the link render together from one response, so with the
+      // heading and summary up, a missing link is the page's answer, not a page
+      // still loading.
+      await expect(this.nvdLink).toHaveCount(0);
+    } else {
+      await expect(this.nvdLink).toBeVisible();
+      await expect(this.nvdLink).toHaveAttribute(
+        'href',
+        `https://nvd.nist.gov/vuln/detail/${cve.cve}`,
+      );
+    }
 
     if (opts.clickNvdLink) {
       const [newPage] = await Promise.all([
@@ -128,7 +146,7 @@ export class CveDetailPage {
       // NVD 301-redirects the CVE path to lowercase, so the landed URL doesn't
       // carry the identifier's original case.
       await expect(newPage).toHaveURL(
-        new RegExp(`nvd\\.nist\\.gov/vuln/detail/${cve}`, 'i'),
+        new RegExp(`nvd\\.nist\\.gov/vuln/detail/${cve.cve}`, 'i'),
       );
       await newPage.close();
     }
