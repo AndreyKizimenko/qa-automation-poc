@@ -22,7 +22,7 @@
  */
 import type { Params, Priority, Shape, ShapeScope } from '@helpers/perf-api';
 
-type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples' | 'heavy' | 'fleet5'>>;
+type Opts = Partial<Pick<Shape, 'scope' | 'priority' | 'issue' | 'needs' | 'countTwin' | 'optional' | 'samples' | 'heavy' | 'maxRows' | 'fleet5'>>;
 
 function family(name: string) {
   return (id: string, label: string, path: string, params: Params = {}, opts: Opts = {}): Shape => ({
@@ -39,11 +39,20 @@ function family(name: string) {
     optional: opts.optional,
     samples: opts.samples,
     heavy: opts.heavy,
+    maxRows: opts.maxRows,
     fleet5: opts.fleet5,
   });
 }
 
 const DIRS = ['asc', 'desc'] as const;
+
+// A list without `per_page` returns every row (Fleet's default page is 1,000,000); only
+// software/versions falls back to the 10,000-row cap (fleetdm/fleet#47755). The `no_per_page`
+// shapes on the lists that grow with the fleet guard that: over 10,000 rows is `unbounded`.
+// Uncapped, one such response can be tens of MB and hold a Fleet task's memory, so they're
+// `heavy`, one sample each.
+const MAX_PAGE_ROWS = 10_000;
+const unbounded = { heavy: true, maxRows: MAX_PAGE_ROWS, samples: 1 };
 const PLATFORMS = ['darwin', 'windows', 'linux', 'ios', 'ipados', 'android', 'chrome'] as const;
 
 // ── hosts ────────────────────────────────────────────────────────────────────
@@ -83,6 +92,7 @@ HOSTS.push(H('page.last', 'hosts last page', 'hosts', { ...hostsBase, page: '{HO
 for (const perPage of [100, 500]) {
   HOSTS.push(H(`per_page.${perPage}`, `hosts per_page ${perPage}`, 'hosts', { per_page: perPage }, { priority: 'P2', scope: 'fleet' }));
 }
+HOSTS.push(H('no_per_page', 'hosts without per_page', 'hosts', {}, { ...unbounded, scope: 'fleet' }));
 
 for (const status of ['online', 'offline', 'new', 'missing', 'mia', 'enrolled']) {
   HOSTS.push(H(`status.${status}`, `hosts status=${status}`, 'hosts', { ...hostsBase, status }, { priority: 'P0', countTwin: true }));
@@ -324,7 +334,8 @@ for (const details of [true, false]) {
   SOFTWARE.push(S(`versions.max_cvss.${sfx}`, `versions vulnerable + max_cvss 8 (${sfx})`, versions, { ...pg, vulnerable: true, max_cvss_score: 8, ...w }, { scope: 'fleet', issue: 'fleetdm/fleet#45415' }));
   SOFTWARE.push(S(`versions.query.chrome.${sfx}`, `versions query=chrome (${sfx})`, versions, { ...pg, query: 'chrome', ...w }, { priority: 'P0', scope: 'fleet', issue: 'fleetdm/fleet#45415' }));
 }
-SOFTWARE.push(S('versions.no_per_page', 'versions without per_page', versions, { without_vulnerability_details: true }, { priority: 'P0', scope: 'fleet', samples: 3, issue: 'fleetdm/fleet#47755' }));
+SOFTWARE.push(S('versions.no_per_page', 'versions without per_page', versions, { without_vulnerability_details: true }, { priority: 'P0', scope: 'fleet', samples: 3, maxRows: MAX_PAGE_ROWS, issue: 'fleetdm/fleet#47755' }));
+SOFTWARE.push(S('titles.no_per_page', 'titles without per_page', titles, {}, { ...unbounded }));
 SOFTWARE.push(S('version.detail', 'software/versions/{id}', 'software/versions/{VERSION_TOP}', {}, {}));
 // The dashboard's top-software card sends exactly this — and no
 // `without_vulnerability_details`, so it pays for CVE details its three
@@ -369,6 +380,7 @@ for (const [name, q] of [['year', 'CVE-2024'], ['top', '{CVE_TOP}'], ['digits', 
 VULNS.push(V('page.100', 'vulnerabilities page 100', vulns, { ...pg, page: 100 }, { scope: 'fleet' }));
 VULNS.push(V('page.last', 'vulnerabilities last page', vulns, { ...pg, page: '{CVES_LAST_PAGE}' }, { scope: 'fleet' }));
 VULNS.push(V('per_page.100', 'vulnerabilities per_page 100', vulns, { per_page: 100 }, { scope: 'fleet' }));
+VULNS.push(V('no_per_page', 'vulnerabilities without per_page (an export integration)', vulns, {}, { ...unbounded, priority: 'P0', issue: 'fleetdm/fleet#62039' }));
 VULNS.push(V('detail.top', 'vulnerabilities/{cve} (most hosts)', 'vulnerabilities/{CVE_TOP}', {}, { priority: 'P0' }));
 VULNS.push(V('detail.rare', 'vulnerabilities/{cve} (fewest hosts)', 'vulnerabilities/{CVE_RARE}', {}, { priority: 'P0' }));
 
@@ -403,6 +415,7 @@ const fp = 'fleets/{FLEET}/policies';
 const onPolicies = { fleet5: { path: 'policies' } };
 POLICIES.push(P('global', 'policies (global)', 'policies', pg, { priority: 'P0', scope: 'global' }));
 POLICIES.push(P('global.count', 'policies/count', 'policies/count', {}, { priority: 'P0', scope: 'global' }));
+POLICIES.push(P('global.no_per_page', 'policies (global) without per_page', 'policies', {}, { ...unbounded, scope: 'global' }));
 POLICIES.push(P('fleet', 'fleets/{id}/policies', fp, pg, { priority: 'P0', scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
 POLICIES.push(P('fleet.count', 'fleets/{id}/policies/count', `${fp}/count`, {}, { priority: 'P0', scope: 'fleet', fleet5: { path: 'policies/count' } }));
 POLICIES.push(P('fleet.merge_inherited', 'fleets/{id}/policies merge_inherited', fp, { ...pg, merge_inherited: true }, { scope: 'fleet', needs: ['POLICY_T'], ...onPolicies }));
@@ -447,6 +460,7 @@ for (const st of ['error', 'success']) {
 const R = family('reports');
 const REPORTS: Shape[] = [];
 REPORTS.push(R('list', 'reports', 'reports', pg, { priority: 'P0' }));
+REPORTS.push(R('no_per_page', 'reports without per_page', 'reports', {}, { ...unbounded }));
 REPORTS.push(R('merge_inherited', 'reports merge_inherited', 'reports', { ...pg, merge_inherited: true }, { priority: 'P0', scope: 'fleet' }));
 for (const p of ['macos', 'windows', 'linux']) {
   REPORTS.push(R(`platform.${p}`, `reports platform=${p}`, 'reports', { ...pg, platform: p }, { scope: 'fleet' }));
@@ -595,6 +609,7 @@ for (const page of [100, 1000]) {
   ADMIN.push(A(`activities.page.${page}`, `activities page ${page}`, 'activities', { ...pg, page, order_key: 'created_at', order_direction: 'desc' }, { ...g }));
 }
 ADMIN.push(A('activities.per_page.100', 'activities per_page 100', 'activities', { per_page: 100 }, { ...g }));
+ADMIN.push(A('activities.no_per_page', 'activities without per_page', 'activities', {}, { ...g, ...unbounded }));
 ADMIN.push(A('rest_api', 'rest_api', 'rest_api', {}, { ...g, priority: 'P2' }));
 ADMIN.push(A('status.result_store', 'status/result_store', 'status/result_store', {}, { ...g, priority: 'P2' }));
 ADMIN.push(A('status.live_query', 'status/live_query', 'status/live_query', {}, { ...g, priority: 'P2' }));
