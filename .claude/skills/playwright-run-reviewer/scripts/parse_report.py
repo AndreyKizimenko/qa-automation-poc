@@ -31,6 +31,14 @@ def strip_ansi(s):
     return ANSI.sub("", s or "")
 
 
+def error_message(e):
+    """An error's message, without colour codes. The run-level `errors` of a run
+    Playwright stopped at its global timeout are plain strings ("Timed out
+    waiting 900s for the test suite to run"); every other error is an object
+    with a `message`."""
+    return strip_ansi(e if isinstance(e, str) else e.get("message", ""))
+
+
 def find_index_html(path):
     if os.path.isdir(path):
         candidate = os.path.join(path, "index.html")
@@ -83,7 +91,7 @@ def summarize(zf, data_dir, slow_n):
         "projects": main.get("projectNames", []),
         "startTime": main.get("startTime"),
         "duration_ms": main.get("duration"),
-        "top_level_errors": [strip_ansi(e.get("message", "")) for e in main.get("errors", [])],
+        "top_level_errors": [error_message(e) for e in main.get("errors", [])],
         "attention": [],  # flaky + unexpected tests, fully detailed
         "slowest": [],
     }
@@ -108,7 +116,7 @@ def summarize(zf, data_dir, slow_n):
                         atts[a.get("name")] = os.path.abspath(os.path.join(data_dir, p))
                 errors = []
                 for e in r.get("errors", []):
-                    errors.append(strip_ansi(e.get("message", "")).strip())
+                    errors.append(error_message(e).strip())
                 attempts.append(
                     {
                         "retry": r.get("retry"),
