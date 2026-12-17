@@ -40,6 +40,8 @@ export class IntegrationsPage {
   readonly migrationVoluntaryRadio: Locator;
   readonly migrationForcedRadio: Locator;
   readonly migrationWebhookUrl: Locator;
+  /** The webhook URL's inline error, shown while the URL isn't valid. */
+  readonly migrationWebhookUrlError: Locator;
   readonly migrationSaveButton: Locator;
 
   // MDM subpage — EULA section.
@@ -100,6 +102,8 @@ export class IntegrationsPage {
     this.migrationForcedRadio = this.migrationSection.getByRole('radio', { name: 'Forced' });
     // The "Webhook URL" InputField's label has no htmlFor, so the input is reached by its name.
     this.migrationWebhookUrl = this.migrationSection.locator('input[name="webhook_url"]');
+    // EndUserMigrationSection's `error` for an invalid URL.
+    this.migrationWebhookUrlError = this.migrationSection.getByText('Enter a valid webhook URL', { exact: true });
     this.migrationSaveButton = this.migrationSection.getByRole('button', { name: 'Save', exact: true });
 
     this.eulaHeading = page.getByRole('heading', {

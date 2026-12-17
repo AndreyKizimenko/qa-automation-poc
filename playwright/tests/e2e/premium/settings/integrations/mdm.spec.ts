@@ -7,8 +7,8 @@
  * it's off, and Save posts all three as `mdm.macos_migration` (global config,
  * premium only; no other spec reads it).
  *
- *  - the webhook URL is validated client-side ("Must be a valid URL."); nothing
- *    is saved.
+ *  - the webhook URL is validated client-side ("Enter a valid webhook URL");
+ *    nothing is saved.
  *  - a mode and a webhook URL save with the workflow **disabled**, and read back
  *    through the API and after a reload. The workflow is never saved enabled:
  *    enabled, Fleet Desktop starts prompting eligible Macs to migrate. Fleet
@@ -40,10 +40,10 @@ test.describe('Premium • Settings • MDM end-user migration', () => {
     await integrationsPage.setMigrationEnabled(true);
 
     await integrationsPage.migrationWebhookUrl.fill('not a url');
-    await expect(integrationsPage.migrationSection.getByText('Must be a valid URL.')).toBeVisible();
+    await expect(integrationsPage.migrationWebhookUrlError).toBeVisible();
 
     await integrationsPage.migrationWebhookUrl.fill('https://example.com/pw-migration');
-    await expect(integrationsPage.migrationSection.getByText('Must be a valid URL.')).toHaveCount(0);
+    await expect(integrationsPage.migrationWebhookUrlError).toHaveCount(0);
   });
 
   test('a mode and webhook URL save with the workflow disabled, and read back', async ({
