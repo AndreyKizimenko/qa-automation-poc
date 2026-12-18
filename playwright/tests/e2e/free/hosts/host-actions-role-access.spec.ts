@@ -50,7 +50,7 @@ test.describe('Free • Hosts • Actions by role', () => {
         await expect(details.actionOption('Delete')).toHaveCount(role.author ? 1 : 0);
         await expect(details.actionOption('Transfer')).toHaveCount(0);
 
-        await details.actionOption('Live report').click();
+        await details.pickAction('Live report');
         const modal = details.selectReportModal;
         await expect(modal.modal).toBeVisible();
         await modal.filter(marker!);

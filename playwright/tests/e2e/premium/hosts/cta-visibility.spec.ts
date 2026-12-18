@@ -137,12 +137,12 @@ test.describe('Premium • Hosts • CTA visibility by role', () => {
           // No gear item for this role, so no gear: nothing to open and look inside.
           await expect(hosts.hostsPageSettingsButton).toHaveCount(0);
         } else {
-          await hosts.hostsPageSettingsButton.click();
+          await hosts.settingsMenu.open();
           await expect(hosts.enrollSecretsOption).toBeVisible();
           await expect(hosts.activityAutomationsOption).toHaveCount(
             role.gear.includes('Activity automations') ? 1 : 0,
           );
-          await hosts.enrollSecretsOption.click();
+          await hosts.settingsMenu.pick('Enroll secrets');
           await expect(hosts.enrollSecrets.modal).toBeVisible();
           await hosts.enrollSecrets.close();
         }

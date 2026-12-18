@@ -1,5 +1,6 @@
 import { Page, Locator, expect } from '@playwright/test';
 import { DataTable } from '../../components/DataTable';
+import { ButtonMenu } from '../../components/dropdowns';
 import { Navbar } from '../../components/Navbar';
 import { Pagination } from '../../components/Pagination';
 import { Toast } from '../../components/Toast';
@@ -27,6 +28,8 @@ export class UsersPage {
 
   // Page-level controls
   readonly addUserButton: Locator;
+  /** Add user's menu: Regular user and API-only user, each with its help text. */
+  readonly addUserMenu: ButtonMenu;
   readonly search: Locator;
 
   // Add-user dropdown options. The dropdown is react-select-backed and
@@ -49,6 +52,7 @@ export class UsersPage {
     this.toast = new Toast(page);
 
     this.addUserButton = page.getByRole('button', { name: 'Add user', exact: true });
+    this.addUserMenu = new ButtonMenu(this.addUserButton);
     this.search = page.getByPlaceholder('Search by name or email');
 
     // The dropdown's options are not nested under the trigger button —
@@ -77,19 +81,17 @@ export class UsersPage {
   /**
    * Click "Add user" and select either option. Both options navigate to
    * a sub-page rather than opening a modal.
-   *
-   * Class fallback: Fleet's ActionsDropdown renders the option content
-   * via a custom react-select Option component as a plain `<div>` with
-   * class `actions-dropdown__option` — no `role="option"` survives on
-   * that div, so the class is the most reliable handle. The `hasText`
-   * filter matches the label inside.
    */
   async openAddUser(option: AddUserOption): Promise<void> {
-    await this.addUserButton.click();
-    await this.dropdownOption(option).click();
+    await this.addUserMenu.choose(option);
   }
 
-  /** Locator for any open ActionsDropdown option containing the given label text. */
+  /**
+   * Locator for any open ActionsDropdown option containing the given label text.
+   * Class fallback: Fleet's ActionsDropdown renders the option content via a
+   * custom react-select Option component as a plain `<div>` with class
+   * `actions-dropdown__option`, and no `role="option"` survives on that div.
+   */
   dropdownOption(label: string): Locator {
     return this.page.locator('.actions-dropdown__option').filter({ hasText: label });
   }
@@ -144,8 +146,8 @@ export class UsersPage {
    * inner `.actions-dropdown` class is also applied to the wrapper div
    * AND the chevron indicator, so it's ambiguous on its own.
    *
-   * Options are anchored on the same `.actions-dropdown__option` class
-   * fallback used by {@link openAddUser}.
+   * Options are anchored on the `.actions-dropdown__option` class
+   * ({@link dropdownOption}): they keep no role.
    */
   async clickRowAction(rowLocator: Locator, action: RowAction): Promise<void> {
     await rowLocator.locator('.actions-dropdown__wrapper').click();

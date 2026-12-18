@@ -1,5 +1,6 @@
 import { Page, Locator, expect, Download } from '@playwright/test';
 import { DataTable } from '../components/DataTable';
+import { ButtonMenu } from '../components/dropdowns';
 import { Pagination } from '../components/Pagination';
 import { Navbar } from '../components/Navbar';
 import { TeamDropdown } from '../components/TeamDropdown';
@@ -49,6 +50,8 @@ export class HostsListPage {
   readonly search: Locator;
   readonly addHostsButton: Locator;
   readonly hostsPageSettingsButton: Locator;
+  /** The gear's menu: Enroll secrets and Activity automations, as the role allows. */
+  readonly settingsMenu: ButtonMenu;
   readonly enrollSecretsOption: Locator;
   readonly activityAutomationsOption: Locator;
   readonly editColumnsButton: Locator;
@@ -117,15 +120,10 @@ export class HostsListPage {
     // grants at least one of its items, so its absence is what a read-only
     // role asserts against.
     this.hostsPageSettingsButton = page.getByRole('button', { name: 'Hosts page settings' });
-    // ActionsDropdown options keep no role, so they're reached by the shared
-    // option class. Enroll secrets sits inside the gear menu and is gated on
-    // the enroll-hosts role, the same gate as Add hosts.
-    this.enrollSecretsOption = page
-      .locator('.actions-dropdown__option')
-      .filter({ hasText: 'Enroll secrets' });
-    this.activityAutomationsOption = page
-      .locator('.actions-dropdown__option')
-      .filter({ hasText: 'Activity automations' });
+    this.settingsMenu = new ButtonMenu(this.hostsPageSettingsButton);
+    // Enroll secrets is gated on the enroll-hosts role, the same gate as Add hosts.
+    this.enrollSecretsOption = this.settingsMenu.option('Enroll secrets');
+    this.activityAutomationsOption = this.settingsMenu.option('Activity automations');
     this.editColumnsButton = page.getByRole('button', { name: /edit columns/i });
     this.exportHostsButton = page.getByRole('button', { name: 'Export hosts' });
     // FilterPill (frontend/.../ManageHostsPage/components/FilterPill) renders
@@ -155,8 +153,7 @@ export class HostsListPage {
    * premium with no fleet selected).
    */
   async openEnrollSecretsFromMenu(): Promise<void> {
-    await this.hostsPageSettingsButton.click();
-    await this.enrollSecretsOption.click();
+    await this.settingsMenu.choose('Enroll secrets');
     await expect(this.enrollSecrets.modal).toBeVisible();
   }
 

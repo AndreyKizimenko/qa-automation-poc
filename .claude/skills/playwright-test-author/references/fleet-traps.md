@@ -37,6 +37,12 @@ Contents: Locators and UI state · Waiting · Data and state · API helpers · T
   header's ✕, labelled "Close dialog")** in `pages/components/Modal.ts`. Fleet has renamed the ✕ twice ("Close"
   in fleetdm/fleet#59282, "Close dialog" in fleetdm/fleet#56320), and a click on a name that no longer matches
   waits out the test's timeout with no assertion error: 36 script tests on 2026-12-16.
+- **A menu behind a button of its own can lose the click on its option** (Host details' Actions, the Hosts
+  page's settings gear, Add user: `ActionsDropdown`'s `primary` variant and icon trigger). Since
+  fleetdm/fleet#61901 the first press on an option focuses react-select's hidden input beside the trigger, and
+  when the trigger has scrolled out of view the page scrolls back to it, so the click lands beside the option
+  and the menu stays open. A pick made as soon as the menu appears meets this: 64 tests on 2026-12-18. Open and
+  pick through `ButtonMenu` (`pages/components/dropdowns.ts`), which clicks again while the menu stays open.
 - **The report edit form fills itself twice:** from report state that survives client-side navigation, then
   again when its own fetch returns. An edit made right after *Edit report* can be overwritten and save nothing,
   with no prompt. Load `/reports/:id/edit` with `gotoEdit()` and wait for the saved values, or use `fillAll()`.

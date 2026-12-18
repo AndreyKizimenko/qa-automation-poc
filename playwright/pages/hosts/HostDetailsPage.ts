@@ -3,6 +3,7 @@ import { CertificatesCard } from '../components/CertificatesCard';
 import { clickHoverAction } from '../components/clickHoverAction';
 import { DataSet } from '../components/DataSet';
 import { DataTable, waitForTableSettled } from '../components/DataTable';
+import { ButtonMenu } from '../components/dropdowns';
 import { FilterModal } from '../components/FilterModal';
 import { HostSoftwareLibrary } from '../components/HostSoftwareLibrary';
 import { MdmCommandDetailsModal } from '../components/MdmCommandDetailsModal';
@@ -86,7 +87,12 @@ export class HostDetailsPage {
    * doesn't say as much: Fleet also disables it for an offline host.
    */
   readonly refetchingStatus: Locator;
-  readonly actionsButton: Locator;
+  /**
+   * The header's Actions menu. Fleet builds its options per role and per host
+   * (`HostActionsDropdown/helpers.tsx` `removeUnavailableOptions`): per platform
+   * and per MDM state too.
+   */
+  readonly actionsMenu: ButtonMenu;
   /**
    * The header's "Last fetched <relative time>" line. `HostHeader` renders it as
    * a role-less `<div class="host-header__last-fetched">` holding a bare text
@@ -251,7 +257,7 @@ export class HostDetailsPage {
     // The button reads "Refetch" throughout, and is disabled while a refetch is
     // under way and while the host is offline.
     this.refetchButton = page.getByRole('button', { name: 'Refetch', exact: true });
-    this.actionsButton = page.getByRole('button', { name: 'Actions' });
+    this.actionsMenu = new ButtonMenu(page.getByRole('button', { name: 'Actions' }));
     this.lastFetched = page.locator('.host-header__last-fetched');
     this.refetchingStatus = this.lastFetched.filter({
       hasText: /^Refetching\.\.\. This can take up to 1 minute\.$/,
@@ -578,43 +584,31 @@ export class HostDetailsPage {
   }
 
   /**
-   * Options currently offered by the host's Actions menu. Fleet builds this list
-   * per role and per host (`HostActionsDropdown/helpers.tsx`
-   * `removeUnavailableOptions`), so it's the surface a role-permission spec
-   * asserts on. Only meaningful while the menu is open.
-   */
-  get actionOptions(): Locator {
-    return this.page.locator('.actions-dropdown__option');
-  }
-
-  /**
-   * One Actions-menu option by its exact label. Use `toBeVisible()` /
-   * `toHaveCount(0)` on it to assert an action is offered or withheld — Fleet
-   * builds the list per role, per platform and per MDM state.
+   * One Actions-menu option by its label. Use `toBeVisible()` / `toHaveCount(0)`
+   * on it, while the menu is open, to assert an action is offered or withheld:
+   * the surface a role-permission spec asserts on.
    */
   actionOption(label: string): Locator {
-    return this.actionOptions.filter({ hasText: new RegExp(`^${label}$`) });
+    return this.actionsMenu.option(label);
   }
 
   /** Opens the host's Actions menu and waits for its options to render. */
   async openActions(): Promise<void> {
-    await this.actionsButton.click();
-    await expect(this.actionOptions.first()).toBeVisible();
+    await this.actionsMenu.open();
   }
 
   /**
    * Picks an option from the host's Actions menu (Transfer, Live report, Run
-   * script, Delete, and the MDM-only Lock/Wipe/Unlock entries). The menu is a
-   * react-select with no ARIA roles on the options, so they're matched by their
-   * option class and exact visible text.
+   * script, Delete, and the MDM-only Lock/Wipe/Unlock entries), opening it
+   * first, and waits for the menu to close.
    */
   async runAction(label: string): Promise<void> {
-    await this.actionsButton.click();
-    // Asserted first: a click on an option the menu doesn't offer would wait out
-    // the whole test instead of failing here.
-    const option = this.actionOption(label);
-    await expect(option).toBeVisible();
-    await option.click();
+    await this.actionsMenu.choose(label);
+  }
+
+  /** Picks an option from the Actions menu {@link openActions} opened. */
+  async pickAction(label: string): Promise<void> {
+    await this.actionsMenu.pick(label);
   }
 
   /**
