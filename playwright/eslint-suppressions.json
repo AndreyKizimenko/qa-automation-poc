@@ -89,16 +89,13 @@
   },
   "pages/hosts/HostDetailsPage.ts": {
     "suite/actions-menu-in-component": {
-      "count": 3
+      "count": 2
     },
     "suite/react-select-in-component": {
       "count": 2
     }
   },
   "pages/hosts/HostsListPage.ts": {
-    "suite/actions-menu-in-component": {
-      "count": 2
-    },
     "suite/modal-in-component": {
       "count": 2
     }

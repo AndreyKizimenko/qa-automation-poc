@@ -1,4 +1,6 @@
 import { Page, Locator, expect } from '@playwright/test';
+import { DataTable } from '../components/DataTable';
+import { Pagination } from '../components/Pagination';
 import { ScriptPreviewModal } from '../components/ScriptPreviewModal';
 import { Toast } from '../components/Toast';
 
@@ -27,8 +29,11 @@ export class ScriptBatchDetailsPage {
   readonly heading: Locator;
   readonly summary: Locator;
   readonly backButton: Locator;
-  /** The open tab's host table rows. */
+  /** The open tab's host table rows: 20 a page. */
   readonly hostRows: Locator;
+  /** The open tab's host table, which Fleet pages on the server. */
+  readonly hostTable: DataTable;
+  readonly pagination: Pagination;
   readonly emptyTab: Locator;
   /** "N host(s)" above the open tab's table; absent when the tab is empty. */
   readonly tabHostCount: Locator;
@@ -50,6 +55,8 @@ export class ScriptBatchDetailsPage {
     this.summary = this.root.getByText(/hosts targeted/);
     this.backButton = this.root.getByRole('button', { name: 'Back to script activity' });
     this.hostRows = this.root.getByRole('tabpanel').getByRole('table').locator('tbody').getByRole('row');
+    this.hostTable = new DataTable(page, this.root.getByRole('tabpanel'));
+    this.pagination = new Pagination(page);
     this.emptyTab = this.root.getByRole('tabpanel').getByText('No hosts with this status');
     this.tabHostCount = this.root.getByRole('tabpanel').getByText(/^\d+ hosts?$/);
 
@@ -75,10 +82,37 @@ export class ScriptBatchDetailsPage {
     await expect(this.tab(status)).toHaveAttribute('aria-selected', 'true');
   }
 
-  /** Host names listed in the open tab, in row order. */
+  /**
+   * Host names listed in the open tab, every page of it, in row order. The tab
+   * shows 20 hosts a page and keeps the page in the URL (`?page=`), which a
+   * reload keeps, so the reading starts from the first page whichever is open
+   * and leaves the tab on it again.
+   */
   async hostNames(): Promise<string[]> {
+    await this.hostTable.waitForSettled();
     await expect(this.hostRows.first().or(this.emptyTab)).toBeVisible();
+    // Both read once the table has settled on one of its two states. Fleet draws
+    // Next and Previous with the rows, except under a first page that holds
+    // every host (`TableContainer`'s `hidePagination`).
+    if (await this.emptyTab.isVisible()) return [];
+    if (!(await this.pagination.next.count())) return this.pageHostNames();
+    await this.toFirstPage();
+    const names: string[] = [];
+    do {
+      names.push(...(await this.pageHostNames()));
+    } while (await this.pagination.nextIfEnabled(this.hostTable));
+    await this.toFirstPage();
+    return names;
+  }
+
+  private async pageHostNames(): Promise<string[]> {
     return (await this.hostRows.getByRole('link').allInnerTexts()).map((t) => t.trim());
+  }
+
+  private async toFirstPage(): Promise<void> {
+    while (await this.pagination.previousIfEnabled(this.hostTable)) {
+      // One page back per turn.
+    }
   }
 
   /** Opens **Show script**; the caller checks the content (`preview.expectContent`). */

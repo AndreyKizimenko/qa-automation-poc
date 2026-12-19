@@ -29,7 +29,7 @@ test.describe('Free • Hosts • CTA visibility by role', () => {
       await expect(hosts.addHostsButton).toBeVisible();
       await expect(hosts.exportHostsButton).toBeVisible();
 
-      await hosts.hostsPageSettingsButton.click();
+      await hosts.settingsMenu.open();
       await expect(hosts.enrollSecretsOption).toBeVisible();
       await page.keyboard.press('Escape');
 
