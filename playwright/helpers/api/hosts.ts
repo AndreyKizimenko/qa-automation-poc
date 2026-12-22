@@ -770,8 +770,13 @@ async function findBorrowableSimulations(
 /**
  * The simulations in a {@link findSimulations} slice that can run a shell
  * script right now: online, on Unassigned, simulating fleetd (orbit) with
- * scripts enabled. Between a third and a half of the pool simulates orbit, so a
- * slice of `count` yields fewer; callers assert on the number they need.
+ * scripts enabled. About half of the pool simulates orbit, and which half is
+ * drawn afresh with each day's set, so a slice of `count` yields fewer and a
+ * small one can yield none. The claim's `need` is the fewest its spec can work
+ * with: below it this throws, saying how many hosts the slice held and how
+ * many of them passed each filter, which tells a day's draw (the hosts are
+ * there, too few run orbit) from the daily swap or a thin pool (the hosts
+ * aren't there).
  *
  * A simulation that runs a script reports a random exit code within about 35 s
  * (it polls every 30 s), so these answer *whether and when* a run reaches a host,
@@ -782,11 +787,20 @@ export async function findScriptableSimulations(
   request: APIRequestContext,
   claim: SimClaimKey<'plain'>,
 ): Promise<HostRef[]> {
+  const { platform, offset, count, need = count } = simClaim(claim);
   const slice = new Set(await findSimulations(request, claim));
-  const unassigned = await listFleetHosts(request, 0, { status: 'online' });
-  return unassigned
-    .filter((h) => slice.has(h.id) && !h.real && !!h.orbitVersion && h.scriptsEnabled !== false)
-    .map((h) => ({ id: h.id, displayName: h.displayName }));
+  const onUnassigned = (await listFleetHosts(request, 0, { status: 'online' })).filter((h) => slice.has(h.id) && !h.real);
+  const withOrbit = onUnassigned.filter((h) => !!h.orbitVersion);
+  const scriptable = withOrbit.filter((h) => h.scriptsEnabled !== false);
+  if (scriptable.length < need) {
+    throw new Error(
+      `[findScriptableSimulations] ${claim} needs ${need} simulation(s) that can run a script and its slice, ` +
+        `${platform} plain ${offset}–${offset + count - 1}, has ${scriptable.length}. The pool filled ${slice.size} of the ` +
+        `slice's ${count} places; ${onUnassigned.length} of those hosts are online on Unassigned, ${withOrbit.length} of ` +
+        `them run orbit, and ${scriptable.length} of those have scripts enabled.`,
+    );
+  }
+  return scriptable.map((h) => ({ id: h.id, displayName: h.displayName }));
 }
 
 /** Lock/wipe state as Fleet reports it on the host detail endpoint. */

@@ -16,7 +16,8 @@
  * the day the draw goes badly: 20 hosts for the one the schedule test needs (a
  * day with none among 20 is rarer than one in 100,000; among 7 it is one in a
  * hundred, and on that day every attempt of every run fails), 30 for the five
- * the edit test needs.
+ * the edit test needs. `findScriptableSimulations` throws when a slice comes
+ * up short, saying what it held.
  *
  *  - **Scheduled, then cancelled** (linux 10–12; nothing runs). A batch scheduled for
  *    tomorrow lists every targeted host under Pending (incompatibility is only
@@ -177,8 +178,8 @@ test.describe('Shared • Controls • Batch script schedule and cancel', () => 
     // Up to 2 minutes to the scheduled time, up to 2 more for the worker to start it.
     test.setTimeout(420_000);
 
+    // The claim's `need` is 1, so the picker has thrown already if the slice holds no orbit host.
     const [host] = await findScriptableSimulations(request, 'e2e/shared/controls/scripts/batch-schedule-cancel#scheduled');
-    expect(host, 'no orbit simulation online on Unassigned in linux 30–49').toBeTruthy();
 
     const scriptName = `pw-batch-sched-${nonce()}.sh`;
     created.push(await uploadScript(request, 0, scriptName, '#!/bin/sh\necho scheduled\n'));

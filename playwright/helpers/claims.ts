@@ -59,6 +59,7 @@ export interface SimClaim {
    * So `count` is sized for the day the draw goes badly, not for the average
    * one: with 20 hosts for a `need` of 1, a day with none is rarer than one in
    * 100,000; with 7 it is one in a hundred.
+   * `findScriptableSimulations` throws below `need`, saying what the slice held.
    */
   need?: number;
   use: SimUse;
