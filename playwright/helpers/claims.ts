@@ -52,7 +52,14 @@ export interface SimClaim {
   offset: number;
   /** How many hosts the picker hands over: the slice is `offset` to `offset + count`. */
   count: number;
-  /** The fewest the spec can work with, when that is less than `count` (it filters the slice). */
+  /**
+   * The fewest the spec can work with, when that is less than `count` (it
+   * filters the slice). Where the filter is orbit, the yield is left to
+   * chance: each day's set draws afresh which simulations run it, about half.
+   * So `count` is sized for the day the draw goes badly, not for the average
+   * one: with 20 hosts for a `need` of 1, a day with none is rarer than one in
+   * 100,000; with 7 it is one in a hundred.
+   */
   need?: number;
   use: SimUse;
   /**
@@ -108,7 +115,10 @@ export const SIM_CLAIMS = {
   'e2e/shared/hosts/filters#search-target': { pool: 'plain', platform: 'linux', offset: 9, count: 1, use: 'read' },
   'e2e/shared/labels/labels#members': { pool: 'plain', platform: 'linux', offset: 2, count: 3, use: 'read' },
   'e2e/shared/controls/scripts/batch-schedule-cancel#batch': { pool: 'plain', platform: 'linux', offset: 10, count: 3, use: 'changed' },
-  'e2e/shared/controls/scripts/batch-schedule-cancel#scheduled': { pool: 'plain', platform: 'linux', offset: 13, count: 7, need: 1, use: 'changed' },
+  // Twenty hosts for the one orbit host it needs (`need`, above), and no further than 49 of the pool's 60: the
+  // pool's last hosts are the first Linux simulations of the ascending ordering, which `findOnlineHost` hands
+  // to the role-access and host-software specs.
+  'e2e/shared/controls/scripts/batch-schedule-cancel#scheduled': { pool: 'plain', platform: 'linux', offset: 30, count: 20, need: 1, use: 'changed' },
   'e2e/shared/controls/scripts/batch-schedule-cancel#edited': { pool: 'plain', platform: 'darwin', offset: 10, count: 30, need: 5, use: 'changed' },
   'e2e/premium/software/software-label-targets#outside': { pool: 'plain', platform: 'linux', offset: 0, count: 2, use: 'moved' },
   'e2e/premium/software/no-teams-views#library-read': { pool: 'plain', platform: 'linux', offset: 5, count: 1, use: 'read' },
