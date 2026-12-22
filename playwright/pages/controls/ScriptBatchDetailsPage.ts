@@ -87,20 +87,31 @@ export class ScriptBatchDetailsPage {
    * shows 20 hosts a page and keeps the page in the URL (`?page=`), which a
    * reload keeps, so the reading starts from the first page whichever is open
    * and leaves the tab on it again.
+   *
+   * The pages end at the tab's own count ("N hosts"), not where Next goes grey.
+   * This table enables Next under every full page, the last one included
+   * (`ScriptBatchHostsTable` passes `TableContainer` no `disableNextPage`, so
+   * it goes by `data.length < pageSize`), and a click from a full last page
+   * loads an empty one that `TableContainer` leaves at once for the page
+   * before: the rows never change, and a wait for the next page never ends. A
+   * tab of exactly 20 hosts is that case on its first page.
    */
   async hostNames(): Promise<string[]> {
     await this.hostTable.waitForSettled();
     await expect(this.hostRows.first().or(this.emptyTab)).toBeVisible();
     // Both read once the table has settled on one of its two states. Fleet draws
-    // Next and Previous with the rows, except under a first page that holds
-    // every host (`TableContainer`'s `hidePagination`).
+    // Next and Previous with the rows, except under a first page shorter than
+    // 20 (`TableContainer`'s `hidePagination`).
     if (await this.emptyTab.isVisible()) return [];
     if (!(await this.pagination.next.count())) return this.pageHostNames();
     await this.toFirstPage();
-    const names: string[] = [];
-    do {
+    await expect(this.tabHostCount).toBeVisible();
+    const total = Number.parseInt(await this.tabHostCount.innerText(), 10);
+    if (Number.isNaN(total)) throw new Error('[ScriptBatchDetailsPage.hostNames] the open tab shows no host count');
+    const names = await this.pageHostNames();
+    while (names.length < total && (await this.pagination.nextIfEnabled(this.hostTable))) {
       names.push(...(await this.pageHostNames()));
-    } while (await this.pagination.nextIfEnabled(this.hostTable));
+    }
     await this.toFirstPage();
     return names;
   }
