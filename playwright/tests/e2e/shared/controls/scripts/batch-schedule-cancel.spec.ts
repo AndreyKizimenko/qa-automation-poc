@@ -5,11 +5,19 @@
  *
  * Both tiers: batch scripts carry no license check, and every batch here targets
  * osquery-perf simulations on Unassigned picked by id from this spec's claimed
- * slices (`findSimulations` linux 10–19 and darwin 10–39, see
- * `helpers/api/hosts.ts`), never through "Select all matching", so on free,
- * where the real VMs sit in Unassigned, no batch can reach one (the pickers
- * exclude real hosts). A batch fails outright if any host has left the script's
- * fleet, which is why the hosts come from slices no other spec moves.
+ * slices (linux 10–12 and 30–49 and darwin 10–39, see `helpers/claims.ts`),
+ * never through "Select all matching", so on free, where the real VMs sit in
+ * Unassigned, no batch can reach one (the pickers exclude real hosts). A batch
+ * fails outright if any host has left the script's fleet, which is why the
+ * hosts come from slices no other spec moves.
+ *
+ * Two of the tests need simulations that run orbit, and which ones do is drawn
+ * afresh with each day's set, about half of them. Their slices are sized for
+ * the day the draw goes badly: 20 hosts for the one the schedule test needs (a
+ * day with none among 20 is rarer than one in 100,000; among 7 it is one in a
+ * hundred, and on that day every attempt of every run fails), 30 for the five
+ * the edit test needs. `findScriptableSimulations` throws when a slice comes
+ * up short, saying what it held.
  *
  *  - **Scheduled, then cancelled** (linux 10–12; nothing runs). A batch scheduled for
  *    tomorrow lists every targeted host under Pending (incompatibility is only
@@ -20,7 +28,7 @@
  *    in every state. Scheduled through the API: the schedule form is the next
  *    test's.
  *  - **Scheduled from the Hosts list, then started** (the first orbit host in
- *    linux 13–19). The form's UTC date and time are stored as typed, and Fleet's
+ *    linux 30–49). The form's UTC date and time are stored as typed, and Fleet's
  *    2-minute `scheduled_batch_activities` worker starts the batch: a time 1–2
  *    minutes ahead starts within about 4. The start is awaited through the API at
  *    a 2-second interval, then the Started tab is read at once. The host reports
@@ -170,8 +178,8 @@ test.describe('Shared • Controls • Batch script schedule and cancel', () => 
     // Up to 2 minutes to the scheduled time, up to 2 more for the worker to start it.
     test.setTimeout(420_000);
 
+    // The claim's `need` is 1, so the picker has thrown already if the slice holds no orbit host.
     const [host] = await findScriptableSimulations(request, 'e2e/shared/controls/scripts/batch-schedule-cancel#scheduled');
-    expect(host, 'no orbit simulation online on Unassigned in linux 13–19').toBeTruthy();
 
     const scriptName = `pw-batch-sched-${nonce()}.sh`;
     created.push(await uploadScript(request, 0, scriptName, '#!/bin/sh\necho scheduled\n'));
