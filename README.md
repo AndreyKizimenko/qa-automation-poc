@@ -59,6 +59,8 @@ covers the same rule for the hand-run tooling.
 | `fleet-bug-retest` | retest the bugs you filed once their fix is in a build |
 | `fleet-loadtest-qa` | QA and investigate behavior at scale on a 100k-host load test |
 | `fleet-explore` | run a chartered exploratory session on a feature, page or area: worst-case data, every scope and entry point, lifecycle and interruption tours, with a tagged log, a debrief and a findings page (every finding's evidence and screenshots) |
+| `fleet-assisting-qa` | get a product group's QA day ready: tag the milestone's unfinished bugs `~assisting qa` so engineers can QA them, and show the board |
+| `fleet-release-smoke-trim` | cut a release's smoke-test ticket down to the checks its changes can reach, after auditing every commit on the RC branch |
 
 Install it once:
 
