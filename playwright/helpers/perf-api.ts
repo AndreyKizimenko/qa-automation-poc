@@ -11,6 +11,9 @@
  * - `slow`        every sample 2xx but the median is over the budget — flagged,
  *                 never a failure, and still sampled until its time cap
  * - `error`       some samples failed (non-2xx or timed out) and some succeeded
+ * - `unbounded`   every sample 2xx, but a response held more rows than the
+ *                 shape's `maxRows`: a list that ignores the cap a missing
+ *                 `per_page` should fall back to
  * - `broken`      no sample ever succeeded — the request never completes
  * - `unavailable` an `optional` shape answered 4xx on every sample (the feature
  *                 is off on this instance, e.g. Apple MDM summaries with MDM off)
@@ -18,7 +21,7 @@
  *                 the fleet, no batch run, …) or the server's version has no
  *                 such request — reported, never a fast empty number
  *
- * Only `error` and `broken` fail the family's test. Fleet's generic
+ * Only `error`, `unbounded` and `broken` fail the family's test. Fleet's generic
  * "The request could not be processed." 422 is a MySQL error in disguise
  * (`server/platform/endpointer/transport_error.go` → `safeReason`), so the
  * response `uuid` is captured — it is what an engineer needs to find the real
@@ -37,7 +40,7 @@ export type Priority = 'P0' | 'P1' | 'P2';
 /** Which `fleet_id` variants a shape emits: fleet-scoped, no `fleet_id`, or one of each. */
 export type ShapeScope = 'fleet' | 'global' | 'both';
 export type RunScope = 'fleet' | 'global';
-export type Severity = 'ok' | 'slow' | 'error' | 'broken' | 'unavailable' | 'skipped';
+export type Severity = 'ok' | 'slow' | 'error' | 'unbounded' | 'broken' | 'unavailable' | 'skipped';
 export type ParamValue = string | number | boolean;
 export type Params = Record<string, ParamValue | undefined>;
 
@@ -64,6 +67,8 @@ export interface Shape {
   samples?: number;
   /** Absent from a run unless `API_HEAVY=1`; then sampled last, in a test of their own, with a pause between requests. */
   heavy?: boolean;
+  /** A 2xx response with more rows than this (its longest top-level array), or too big to read, is `unbounded`. */
+  maxRows?: number;
   /** What the shape sends to Fleet 5 and later, where its 4.x route or parameters answer 410 / 422. Same id, same feature. */
   fleet5?: Fleet5Variant;
 }
@@ -83,6 +88,8 @@ export interface Sample {
   bytes: number;
   /** `count` from the body when the endpoint returns one. */
   count?: number;
+  /** Length of the body's longest top-level array (the list's rows), for a 2xx JSON body. */
+  rows?: number;
   /** Fleet's error reference from a non-2xx JSON body. */
   uuid?: string;
   error?: string;
@@ -99,6 +106,7 @@ export interface ShapeResult {
   priority: Priority;
   issue?: string;
   optional: boolean;
+  maxRows?: number;
   wanted: number;
   samples: Sample[];
   ok: number;
@@ -282,6 +290,7 @@ export function expandShapes(
       priority: shape.priority,
       issue: shape.issue,
       optional: !!shape.optional,
+      maxRows: shape.maxRows,
       wanted: shape.samples ?? cfg.samplesByPriority[shape.priority],
       samples: [],
       ok: 0,
@@ -320,12 +329,19 @@ export function expandShapes(
 
 // ── Sampling ─────────────────────────────────────────────────────────────────
 
-function extractFromBody(status: number, buf: Buffer, contentType: string): { count?: number; uuid?: string; error?: string } {
-  if (!contentType.includes('json') || buf.length === 0 || buf.length > 64 * 1024 * 1024) return {};
+// Bodies past this aren't parsed, so they have no `count` or `rows`.
+const MAX_PARSED_BYTES = 64 * 1024 * 1024;
+
+function extractFromBody(status: number, buf: Buffer, contentType: string): { count?: number; rows?: number; uuid?: string; error?: string } {
+  if (!contentType.includes('json') || buf.length === 0 || buf.length > MAX_PARSED_BYTES) return {};
   try {
     const body = JSON.parse(buf.toString('utf8')) as Record<string, unknown>;
     if (status >= 200 && status < 300) {
-      return typeof body.count === 'number' ? { count: body.count } : {};
+      const lengths = Object.values(body ?? {}).filter(Array.isArray).map((a) => (a as unknown[]).length);
+      return {
+        ...(typeof body.count === 'number' ? { count: body.count } : {}),
+        ...(lengths.length ? { rows: Math.max(...lengths) } : {}),
+      };
     }
     const errors = Array.isArray(body.errors) ? (body.errors as Array<{ reason?: string }>) : [];
     return {
@@ -460,6 +476,8 @@ export function finalize(r: ShapeResult, cfg: PerfApiConfig): void {
     r.severity = r.optional && all4xx ? 'unavailable' : 'broken';
   } else if (r.failed > 0) {
     r.severity = 'error';
+  } else if (r.maxRows !== undefined && r.samples.some((s) => (s.rows ?? 0) > r.maxRows! || s.bytes > MAX_PARSED_BYTES)) {
+    r.severity = 'unbounded';
   } else if ((r.medianMs ?? 0) > cfg.budgetMs) {
     r.severity = 'slow';
   } else {
@@ -473,6 +491,10 @@ export function fmtMs(ms?: number): string {
 }
 
 function firstError(r: ShapeResult): string {
+  if (r.severity === 'unbounded') {
+    const s = r.samples.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+    return `${s.rows ?? 'unread'} rows (max ${r.maxRows}), ${(s.bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
   const s = r.samples.find((x) => !(x.status >= 200 && x.status < 300));
   if (!s) return '';
   return `${s.status || 'timeout'}${s.uuid ? ` uuid=${s.uuid}` : ''}${s.error ? ` ${s.error}` : ''}`;
@@ -509,7 +531,7 @@ function runTimestamp(d = new Date()): string {
 }
 
 export function totals(results: ShapeResult[]): Record<Severity, number> {
-  const t: Record<Severity, number> = { ok: 0, slow: 0, error: 0, broken: 0, unavailable: 0, skipped: 0 };
+  const t: Record<Severity, number> = { ok: 0, slow: 0, error: 0, unbounded: 0, broken: 0, unavailable: 0, skipped: 0 };
   for (const r of results) t[r.severity]++;
   return t;
 }
@@ -540,7 +562,7 @@ function pruneHistory(): void {
   }
 }
 
-const SEVERITY_ORDER: Severity[] = ['broken', 'error', 'slow', 'ok', 'unavailable', 'skipped'];
+const SEVERITY_ORDER: Severity[] = ['broken', 'error', 'unbounded', 'slow', 'ok', 'unavailable', 'skipped'];
 
 function sortForReport(results: ShapeResult[]): ShapeResult[] {
   return [...results].sort((a, b) => {
@@ -552,7 +574,7 @@ function sortForReport(results: ShapeResult[]): ShapeResult[] {
   });
 }
 
-const ICON: Record<Severity, string> = { ok: '✅', slow: '⚠️', error: '❌', broken: '⛔', unavailable: '➖', skipped: '⏭️' };
+const ICON: Record<Severity, string> = { ok: '✅', slow: '⚠️', error: '❌', unbounded: '📦', broken: '⛔', unavailable: '➖', skipped: '⏭️' };
 
 export function toMarkdown(meta: RunMeta, results: ShapeResult[], previous = loadPreviousRuns('')): string {
   const t = meta.totals ?? totals(results);
@@ -563,7 +585,7 @@ export function toMarkdown(meta: RunMeta, results: ShapeResult[], previous = loa
   lines.push(`- Window: ${meta.startedAt} → ${meta.finishedAt ?? '…'}`);
   lines.push(`- Samples: P0 ${meta.config.samplesByPriority.P0} / P1 ${meta.config.samplesByPriority.P1} / P2 ${meta.config.samplesByPriority.P2}; budget ${fmtMs(meta.config.budgetMs)}; request cap ${fmtMs(meta.config.timeoutMs)}; per-shape cap ${fmtMs(meta.config.shapeBudgetMs)}; scope ${meta.config.scope}; priorities ${meta.config.priorities.join(',')}`);
   lines.push(`- Families: ${meta.families.join(', ')}`);
-  lines.push(`- Totals: ${ICON.ok} ok ${t.ok} · ${ICON.slow} slow ${t.slow} · ${ICON.error} error ${t.error} · ${ICON.broken} broken ${t.broken} · ${ICON.unavailable} unavailable ${t.unavailable} · ${ICON.skipped} skipped ${t.skipped}`);
+  lines.push(`- Totals: ${ICON.ok} ok ${t.ok} · ${ICON.slow} slow ${t.slow} · ${ICON.error} error ${t.error} · ${ICON.unbounded} unbounded ${t.unbounded ?? 0} · ${ICON.broken} broken ${t.broken} · ${ICON.unavailable} unavailable ${t.unavailable} · ${ICON.skipped} skipped ${t.skipped}`);
   lines.push('');
   lines.push('## Dataset');
   lines.push('');
@@ -628,7 +650,8 @@ function colorSeverity(s: Severity): string {
   switch (s) {
     case 'ok': return s;
     case 'slow': return c('33', s);
-    case 'error': return c('31', s);
+    case 'error':
+    case 'unbounded': return c('31', s);
     case 'broken': return c('1;31', s);
     default: return c('90', s);
   }
@@ -641,7 +664,7 @@ export function printSummary(meta: RunMeta, results: ShapeResult[], runDir: stri
   const keyW = Math.min(60, Math.max(...results.map((r) => r.key.length), 5) + 2);
   const line = '─'.repeat(keyW + 72 + previous.length * 9);
   console.log(`\n${line}`);
-  console.log(` API timing — ${meta.fleetVersion} — ok ${t.ok} · slow ${t.slow} · error ${t.error} · broken ${t.broken} · unavailable ${t.unavailable} · skipped ${t.skipped}`);
+  console.log(` API timing — ${meta.fleetVersion} — ok ${t.ok} · slow ${t.slow} · error ${t.error} · unbounded ${t.unbounded ?? 0} · broken ${t.broken} · unavailable ${t.unavailable} · skipped ${t.skipped}`);
   console.log(` results: ${runDir}`);
   console.log(line);
   let header = ` ${'Shape'.padEnd(keyW)}${'Pri'.padEnd(4)}${'n'.padStart(3)}${'ok'.padStart(4)}${'median'.padStart(9)}${'p95'.padStart(9)}${'max'.padStart(9)}  ${'severity'.padEnd(12)}`;
