@@ -50,8 +50,8 @@ let softwareByOS: Partial<Record<OsKey, SoftwareTitleRef>> = {};
 const hostByOS: Partial<Record<OsKey, HostRef>> = {};
 
 test.beforeAll(async () => {
-  // findVulnerableSoftwareBySources walks up to five pages of `vulnerable=true`
-  // sequentially, and each costs several seconds on the QA instance. At the 60s
+  // findVulnerableSoftwareBySources walks the `vulnerable=true` list, up to ten
+  // pages, one after another, and a page can take seconds under load. At the 60s
   // hook default a slow instance takes down every test in the file.
   test.setTimeout(240_000);
 

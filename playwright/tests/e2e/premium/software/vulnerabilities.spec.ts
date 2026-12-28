@@ -60,11 +60,11 @@ let softwareByOS: Partial<Record<OsKey, SoftwareTitleRef>> = {};
 const hostByOS: Partial<Record<OsKey, HostRef>> = {};
 
 test.beforeAll(async () => {
-  // findVulnerableSoftwareBySources walks up to five pages of `vulnerable=true`
-  // sequentially, and that query costs 8-15s per page idle on the QA instance —
-  // more when a sibling worker is on it. Sequential is deliberate (the query
-  // degrades sharply under concurrency), so the budget has to cover the walk;
-  // at the 60s hook default a slow instance takes down every test in the file.
+  // findVulnerableSoftwareBySources walks the `vulnerable=true` list, up to ten
+  // pages, one after another. A page takes from 0.1 s to a second or two idle and
+  // more beside a sibling worker. Sequential is deliberate (the query degrades
+  // sharply under concurrency), so the budget has to cover the walk; at the 60s
+  // hook default a slow instance takes down every test in the file.
   test.setTimeout(240_000);
 
   const baseURL = process.env.FLEET_URL!;
