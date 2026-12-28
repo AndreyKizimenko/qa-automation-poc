@@ -261,11 +261,6 @@ export class PolicyEditPage {
     return this.sqlEditor.text();
   }
 
-  /** Focuses the SQL editor and leaves it, which runs Fleet's SQL validation (`SqlEditor.blur`). */
-  async blurSql(): Promise<void> {
-    await this.sqlEditor.blur();
-  }
-
   /**
    * New-policy save flow: clicks Save → opens "Save policy" modal → fills
    * name + description + resolution (and the platforms, when given) → submits → waits for the success
