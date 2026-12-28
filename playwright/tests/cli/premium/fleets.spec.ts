@@ -6,8 +6,8 @@
  * claim in `helpers/claims.ts`.
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { apiLatestUrl, authHeaders, expectOk } from '@helpers/api';
-import { findSimulatedHostIds, getHostFleetId } from '@helpers/api/hosts';
+import { expectOk } from '@helpers/api';
+import { findSimulatedHostIds, getHostFleetId, readHostRecord } from '@helpers/api/hosts';
 import { fleetctl } from '@helpers/fleetctl';
 
 /**
@@ -18,7 +18,7 @@ import { fleetctl } from '@helpers/fleetctl';
  * record rather than assumed.
  */
 async function hostnameFor(request: APIRequestContext, hostId: number): Promise<string> {
-  const res = await request.get(apiLatestUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const body = await res.json();
   return body.host.hostname as string;

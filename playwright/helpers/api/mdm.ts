@@ -2,6 +2,7 @@ import type { APIRequestContext, APIResponse } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { apiUrl, authHeaders, deleteEach, expectOk } from './core';
+import { readHostRecord } from './hosts';
 
 // ── Bootstrap package ────────────────────────────────────────────────────────
 
@@ -408,7 +409,7 @@ export async function listHostMdmCommands(
   hostId: number,
   requestType?: string,
 ): Promise<HostMdmCommand[]> {
-  const host = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const host = await readHostRecord(request, hostId);
   await expectOk(host, `Failed to read host ${hostId}`);
   const uuid = (await host.json()).host.uuid as string;
   const params: Record<string, string> = {

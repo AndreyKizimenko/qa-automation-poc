@@ -19,7 +19,7 @@
  */
 import { APIRequestContext, expect } from '@playwright/test';
 import { apiUrl, authHeaders, expectOk } from './core';
-import { waitForNoPendingRefetch } from './hosts';
+import { readHostRecord, waitForNoPendingRefetch } from './hosts';
 import type { GeneratedProfile } from '../profiles';
 
 /** Label scopes, by label name. `includeAll` and `includeAny` can't be combined. */
@@ -130,7 +130,7 @@ export interface HostProfile {
 
 /** The profiles Fleet lists for a host — its Controls tab, as data. */
 export async function listHostProfiles(request: APIRequestContext, hostId: number): Promise<HostProfile[]> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const profiles = ((await res.json()).host?.mdm?.profiles ?? []) as Array<{
     name: string;
