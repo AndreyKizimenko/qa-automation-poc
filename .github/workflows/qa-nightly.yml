@@ -9,6 +9,7 @@ name: QA — Nightly
 #   Render deploy hooks ─► wait (30 min) + both instances healthy
 #     ├─► gitops premium ─► Playwright premium (whatever gitops did) ─► OS smokes ─┐
 #     └─► gitops free    ─► Playwright free    (whatever gitops did) ──────────────┴─► run history
+#                                                                        Mondays, then ─► skip check
 #
 # Scheduled for 03:17 UTC (10:17 PM CDT) — off the top of the hour, which GitHub
 # documents as its most-delayed slot. GitHub starts scheduled runs late, and later
@@ -70,7 +71,18 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.check.outputs.run }}
+      monday: ${{ steps.day.outputs.monday }}
     steps:
+      # Read when the night starts, soon after 3 AM Pacific, for the weekly skip check at its end.
+      - name: Is it Monday in California?
+        id: day
+        run: |
+          if [[ "$(TZ=America/Los_Angeles date +%u)" == 1 ]]; then
+            echo "monday=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "monday=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Has a nightly started since the cron's time?
         id: check
         env:
@@ -268,3 +280,16 @@ jobs:
     uses: ./.github/workflows/run-history.yml
     secrets:
       QA_REPORT_PRIVATE_KEY: ${{ secrets.QA_REPORT_PRIVATE_KEY }}
+
+  # Once a week, on Monday's night: the skips and workarounds due another look,
+  # kept in one GitHub issue. It takes the skipped tests from the run history,
+  # which has read the reports, so it needs no key of its own.
+  skip-check:
+    needs: [once-a-night, run-history]
+    if: ${{ !cancelled() && needs.once-a-night.outputs.run == 'true' && needs.once-a-night.outputs.monday == 'true' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/skip-check.yml
+    with:
+      skipped: ${{ needs.run-history.outputs.skipped }}

@@ -270,6 +270,16 @@ The job is a summary, not a gate: without the secret, or without a report to rea
 The alternative, a branch of non-secret history lines that CI pushes to, was set aside (2026-11-13): it needs
 a CI job with write access and makes a permanent public record, for a longer memory than triage uses.
 
+**On Mondays the nightly ends with a skip check.** A skipped test raises nothing: a guard whose data is gone, or a
+workaround whose Fleet bug is fixed, stays as it is until someone looks. `skip-check` keeps one GitHub issue
+listing the tests that skipped on every one of the last seven nights, and every `TODO(fleetdm/fleet#N)` and open row of
+[`blocked-by-product-bugs.md`](blocked-by-product-bugs.md) whose Fleet issue is closed or whose PR is merged.
+It gets the skipped tests from `run-history`, as names and counts, so it needs no key and reads no report. A skip
+that is right to happen every night goes in `.github/skip-check/known.json` with its reason, and is then
+counted instead of listed. The issue is rewritten each week, commented on only when something new appears,
+and closed when nothing is left. It hangs off the nightly because GitHub starts this repository's scheduled runs
+hours late, and some not at all. A Monday with no nightly has no check.
+
 The private key lives with the people who read reports: `~/.config/qa-automation/report-private-key.pem`, or
 wherever `QA_REPORT_KEY` points, with a copy in 1Password, and in the repository's `QA_REPORT_PRIVATE_KEY`
 secret for the `run-history` job. `fetch_ci_run.sh` decrypts with it. Losing it loses only the reports still

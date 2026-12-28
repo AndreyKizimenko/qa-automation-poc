@@ -1,0 +1,49 @@
+name: Skip check
+
+# Keeps one GitHub issue listing the suite's skips and workarounds that are due
+# another look: tests that skipped every night of the last week, and workarounds
+# whose Fleet issue is closed or whose PR is merged. What it lists, and when it
+# opens, rewrites, comments on or closes the issue: .github/skip-check/skip_check.py.
+#
+# `QA — Nightly` calls it on Mondays, after its run history job, which hands over
+# the skipped tests. It hangs off the nightly rather than a cron of its own because
+# GitHub starts scheduled runs hours late in this repository, and some not at all.
+# It reads no report and is given no secret: run history is the one job that does
+# (.github/scripts/check-artifacts.sh).
+#
+# The same check from a laptop, printed and not posted, over the local run history:
+#
+#   python3 .claude/skills/playwright-run-reviewer/scripts/run_history.py skips > /tmp/skips.json
+#   python3 .github/skip-check/skip_check.py --dry-run --skipped /tmp/skips.json
+
+on:
+  workflow_call:
+    inputs:
+      skipped:
+        description: The run history's list of skipped tests, as JSON; empty when no report could be read
+        required: false
+        type: string
+        default: ''
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: List what is due another look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIPPED: ${{ inputs.skipped }}
+        run: |
+          printf '%s' "$SKIPPED" > "$RUNNER_TEMP/skips.json"
+          python3 .github/skip-check/skip_check.py --skipped "$RUNNER_TEMP/skips.json"
