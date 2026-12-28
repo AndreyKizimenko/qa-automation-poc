@@ -15,7 +15,10 @@
 # $QA_REPORT_KEY, else ~/.config/qa-automation/report-private-key.pem. In CI the
 # run-history workflow is the one job given that key (.github/workflows/run-history.yml).
 #
-# What it prints holds no secret, and that is the rule for anything added here:
+# With SKIPS_OUT set to a path, it also writes there, as JSON, the tests that
+# skipped in the last 7 nights, this run included (`run_history.py skips`).
+#
+# What it prints and writes holds no secret, and that is the rule for anything added here:
 # a test's file and title, its outcome and retry count, a hash of its error, run
 # ids and dates. Never an error's text, a step title or a request, which can
 # carry a typed password or a token. The decrypted reports stay in a temp
@@ -108,3 +111,15 @@ for tier in premium free os-smokes encryption; do
   echo
 done
 echo '```'
+
+if [ -n "${SKIPS_OUT:-}" ]; then
+  for tier in premium free os-smokes encryption; do
+    if [ -d "$CURRENT_DIR/playwright-report-$tier" ]; then
+      python3 "$SCRIPTS/run_history.py" add "$CURRENT_DIR/playwright-report-$tier" --run "$CURRENT" --tier "$tier" --history "$HISTORY" >&2
+    fi
+  done
+  # With no report read at all there is no history, and no file: that isn't "nothing skipped".
+  if [ -s "$HISTORY" ]; then
+    python3 "$SCRIPTS/run_history.py" skips --history "$HISTORY" > "$SKIPS_OUT"
+  fi
+fi
