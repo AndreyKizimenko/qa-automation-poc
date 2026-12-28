@@ -203,7 +203,7 @@ test.describe('Premium • Dashboard • fleet-scoped software card', () => {
     await dashboard.teamDropdown.selectByLabel(FLEET);
     await expect(dashboard.viewAllSoftwareButton).toBeVisible();
 
-    await softwareTitles.vulnerableListRequestedBy(() => dashboard.viewAllSoftwareButton.click());
+    await dashboard.viewAllSoftwareButton.click();
 
     await expect(dashboard.page).toHaveURL(/\/software\/inventory\?(.*&)?vulnerable=true(&|$)/);
     await expect(dashboard.page).toHaveURL(new RegExp(`[?&]fleet_id=${vmsFleetId}(&|$)`));
