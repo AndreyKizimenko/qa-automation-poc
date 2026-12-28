@@ -27,9 +27,6 @@
  * here a row and "View all software" are followed from the fleet's dashboard to
  * pages that are still on the fleet.
  *
- * The exposure line's case is skipped while Fleet answers `/charts/cve` with a 422
- * (fleetdm/fleet#61708).
- *
  * Not covered here: the per-fleet "disable historical reporting" settings that
  * swap a chart for its "Data collection is disabled" state. That is a config
  * write, in `historical-data-collection.spec.ts`.
@@ -75,10 +72,7 @@ test.describe('Premium • Dashboard • fleet-scoped chart card', () => {
     await expect(chart.cellsWithHosts.first()).toBeVisible();
   });
 
-  // TODO(fleetdm/fleet#61708): Fleet `main` answers every `/charts/cve` request with a 422 (a MySQL
-  // error), so the card shows "Something's gone wrong." and the request this waits for never succeeds.
-  // Un-skip once it answers 200 (docs/blocked-by-product-bugs.md).
-  test.skip("Vulnerability exposure draws the fleet's daily points as a line", async ({
+  test("Vulnerability exposure draws the fleet's daily points as a line", async ({
     dashboard,
     vmsFleetId,
   }) => {
@@ -203,7 +197,7 @@ test.describe('Premium • Dashboard • fleet-scoped software card', () => {
     await dashboard.teamDropdown.selectByLabel(FLEET);
     await expect(dashboard.viewAllSoftwareButton).toBeVisible();
 
-    await softwareTitles.vulnerableListRequestedBy(() => dashboard.viewAllSoftwareButton.click());
+    await dashboard.viewAllSoftwareButton.click();
 
     await expect(dashboard.page).toHaveURL(/\/software\/inventory\?(.*&)?vulnerable=true(&|$)/);
     await expect(dashboard.page).toHaveURL(new RegExp(`[?&]fleet_id=${vmsFleetId}(&|$)`));

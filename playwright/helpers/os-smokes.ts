@@ -260,14 +260,12 @@ export interface SmokeHost {
 /**
  * The OS's host, online where its role puts it. When it isn't, the first smoke
  * of the OS (`gate`) fails with the reason and every other one skips, naming
- * that smoke. `exclude` leaves named pool hosts (manifest names) out, for a
- * smoke one of them can't take; a matrix or ChromeOS subject has one host only.
+ * that smoke.
  */
 export async function hostOf(
   request: APIRequestContext,
   { os, entry }: Subject,
   gate = false,
-  { exclude = [] }: { exclude?: readonly string[] } = {},
 ): Promise<SmokeHost> {
   const candidates = entry.role === 'pool' && isVmLabHost(entry) ? poolHostsOfRun(entry.platform, os) : [entry];
   const records = await listLabHostRecords(request, candidates);
@@ -281,7 +279,7 @@ export async function hostOf(
   if (fleet === undefined) throw new Error(`[os-smokes] ${entry.name} (${entry.role}, ${entry.tier}) has no fleet of its own`);
   const fleetName = fleet ?? undefined;
   if (entry.role === 'pool' && isVmLabHost(entry)) {
-    const vm = await requireRealHost(request, entry.platform, { os, exclude });
+    const vm = await requireRealHost(request, entry.platform, { os });
     return { id: vm.id, displayName: vm.displayName, fleetId: fleetName ? vm.fleetId : undefined, fleetName };
   }
   const record = recordVmOnReport(newestRecord(entry, records)!);

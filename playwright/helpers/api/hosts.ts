@@ -1,5 +1,5 @@
 import { APIRequestContext, APIResponse, expect, test } from '@playwright/test';
-import { apiLatestUrl, apiUrl, authHeaders, expectOk, type HostRef } from './core';
+import { apiUrl, authHeaders, expectOk, type HostRef } from './core';
 import { simClaim, TRANSFER_POOL_END, type SimClaimKey } from '../claims';
 import { labHostFleet, labHostNamed, poolHostsOfRun, type LabHost } from '../lab-hosts';
 
@@ -31,11 +31,29 @@ function matchesPlatform(
 }
 
 /**
+ * One host's record, `GET /hosts/:id`, without its software: the raw response,
+ * for a caller to which a 404 is an answer. Every helper that reads one host's
+ * record goes through this.
+ *
+ * Fleet lists each installed package in that record with the full details of
+ * every CVE affecting it. For a Linux host that is up to 33 MB and several
+ * seconds a read, against a few KB and about 0.15 s with `exclude_software`,
+ * which leaves every other field as it is. A host's software has its own
+ * endpoint (`hosts/:id/software`, paged), read by the helpers in `software.ts`.
+ */
+export function readHostRecord(request: APIRequestContext, hostId: number): Promise<APIResponse> {
+  return request.get(apiUrl(`hosts/${hostId}`), {
+    headers: authHeaders(),
+    params: { exclude_software: 'true' },
+  });
+}
+
+/**
  * A host's display name by id — what the UI's host pickers search and list.
  * Pairs with {@link findSimulations}, which hands out ids.
  */
 export async function getHostDisplayName(request: APIRequestContext, hostId: number): Promise<string> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host.display_name as string;
 }
@@ -46,14 +64,14 @@ export async function getHostDisplayName(request: APIRequestContext, hostId: num
  * returns on a real host.
  */
 export async function getHostPlatform(request: APIRequestContext, hostId: number): Promise<string> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host.platform as string;
 }
 
 /** A host's CPU architecture as osquery reports it: `x86_64`, `aarch64`, `arm64e`. */
 export async function getHostCpuType(request: APIRequestContext, hostId: number): Promise<string> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host.cpu_type as string;
 }
@@ -82,7 +100,7 @@ export interface HostSummary {
 
 /** A host's name, UUID and OS version, read from `GET /hosts/:id`. */
 export async function getHostSummary(request: APIRequestContext, hostId: number): Promise<HostSummary> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const host = (await res.json()).host;
   return { id: host.id, displayName: host.display_name, uuid: host.uuid, osVersion: osDisplayName(host) };
@@ -103,7 +121,7 @@ export interface HostAgentReport {
 
 /** The OS, the agent versions and the local users a host reports, read from `GET /hosts/:id`. */
 export async function getHostAgentReport(request: APIRequestContext, hostId: number): Promise<HostAgentReport> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const host = (await res.json()).host;
   return {
@@ -548,18 +566,13 @@ const leases = new Map<string, number>();
  *
  * `parallelIndex` is the worker's slot (0 to workers - 1): unlike the worker
  * index, it stays the same when Playwright replaces a worker after a failure.
- *
- * `exclude` leaves named pool hosts (manifest names) out of the pool for one
- * lease, which is held apart from the worker's ordinary one, so the worker's
- * other tests keep their host.
  */
 async function leasePoolHost(
   request: APIRequestContext,
   platform: 'darwin' | 'windows' | 'linux',
   os?: string,
-  exclude: readonly string[] = [],
 ): Promise<RealHostRef | null> {
-  const key = `${platform}/${os ?? 'any'}${exclude.length ? ` without ${[...exclude].sort().join(',')}` : ''}`;
+  const key = `${platform}/${os ?? 'any'}`;
   const held = leases.get(key);
   if (held !== undefined) {
     const host = await readPoolHost(request, held);
@@ -567,7 +580,7 @@ async function leasePoolHost(
     leases.delete(key);
   }
 
-  const pool = (await listPoolHosts(request, platform, { os })).filter((member) => !exclude.includes(member.entry.name));
+  const pool = await listPoolHosts(request, platform, { os });
   const slot = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
   // From the worker's own member on: one that left the pool since the listing gives way to the next.
   for (let i = 0; i < pool.length; i++) {
@@ -582,7 +595,7 @@ async function leasePoolHost(
 
 /** A pool host with its vitals, or null once it is gone, offline or off its fleet. */
 async function readPoolHost(request: APIRequestContext, hostId: number): Promise<RealHostRef | null> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   if (res.status() === 404) return null;
   await expectOk(res, `Failed to read host ${hostId}`);
   const { host } = await res.json();
@@ -819,7 +832,7 @@ export async function getHostDeviceState(
   request: APIRequestContext,
   hostId: number,
 ): Promise<HostDeviceState> {
-  const res = await request.get(apiLatestUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const mdm = (await res.json()).host?.mdm ?? {};
   return { deviceStatus: mdm.device_status ?? null, pendingAction: mdm.pending_action ?? null };
@@ -840,7 +853,7 @@ export interface HostDiskEncryption {
 
 /** Reads a host's disk encryption from its detail record, which alone carries the OS setting's status. */
 export async function getHostDiskEncryption(request: APIRequestContext, hostId: number): Promise<HostDiskEncryption> {
-  const res = await request.get(apiLatestUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const host = (await res.json()).host ?? {};
   return {
@@ -957,7 +970,7 @@ export async function getHostCollectedAt(
   hostId: number,
   field: HostCollectedAtField,
 ): Promise<string> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host?.[field] ?? '';
 }
@@ -1046,7 +1059,7 @@ export async function waitForNoPendingRefetch(
  * doesn't say who set it.
  */
 export async function getHostRefetchRequested(request: APIRequestContext, hostId: number): Promise<boolean> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host?.refetch_requested ?? false;
 }
@@ -1112,7 +1125,7 @@ export async function getHostMdmIdentity(
   request: APIRequestContext,
   hostId: number,
 ): Promise<HostMdmIdentity> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const { host } = await res.json();
   return { hostname: host?.hostname ?? '', enrollmentStatus: host?.mdm?.enrollment_status ?? null };
@@ -1194,7 +1207,7 @@ export async function hostExists(
   request: APIRequestContext,
   hostId: number,
 ): Promise<boolean> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   return res.ok();
 }
 
@@ -1278,8 +1291,7 @@ export function assertVmTagged(platform: 'darwin' | 'windows' | 'linux', asker: 
  * The worker's online real VM of `platform` (its pool host, see
  * {@link leasePoolHost}), with its fleet: VMs on premium, 0 for Unassigned on
  * free. With `os`, the pool is only the hosts of that manifest `os`, for a spec
- * that depends on the OS version; with `exclude`, it is without the named hosts
- * (manifest names), for a test one of them can't take. Throws rather than returning null: a spec
+ * that depends on the OS version. Throws rather than returning null: a spec
  * that needs a real device has nothing to test without one, and the message
  * says what to check. The calling test must carry the platform's
  * {@link VM_TAGS} tag, and its report notes the VM it was handed.
@@ -1287,14 +1299,13 @@ export function assertVmTagged(platform: 'darwin' | 'windows' | 'linux', asker: 
 export async function requireRealHost(
   request: APIRequestContext,
   platform: 'darwin' | 'windows' | 'linux',
-  opts: { os?: string; exclude?: readonly string[] } = {},
+  opts: { os?: string } = {},
 ): Promise<RealHostRef> {
   assertVmTagged(platform, 'requireRealHost');
-  const host = await leasePoolHost(request, platform, opts.os, opts.exclude);
+  const host = await leasePoolHost(request, platform, opts.os);
   if (!host) {
-    const excluded = opts.exclude?.length ? ` (left out: ${opts.exclude.join(', ')})` : '';
     throw new Error(
-      `no online real ${platform} VM on ${process.env.FLEET_URL}${excluded}: ${await missingRealHostReason(request, platform, opts.os)}. ` +
+      `no online real ${platform} VM on ${process.env.FLEET_URL}: ${await missingRealHostReason(request, platform, opts.os)}. ` +
         'Scripts, installs and MDM commands only reach a real device.',
     );
   }
@@ -1330,7 +1341,7 @@ export async function getHostFleetId(
   request: APIRequestContext,
   hostId: number,
 ): Promise<number | null> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (await res.json()).host?.fleet_id ?? null;
 }
@@ -1344,7 +1355,7 @@ async function getOnlineHostVitals(
   request: APIRequestContext,
   candidate: OnlineHost,
 ): Promise<OnlineHostRef | null> {
-  const res = await request.get(apiUrl(`hosts/${candidate.id}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, candidate.id);
   if (res.status() === 404) return null;
   await expectOk(res, `Failed to read host ${candidate.id}`);
   return vitalsOf((await res.json()).host);
@@ -1529,7 +1540,7 @@ export async function getHostIdpUsername(
   request: APIRequestContext,
   hostId: number,
 ): Promise<string | null> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const endUsers = ((await res.json()).host?.end_users ?? []) as Array<{ idp_username?: string }>;
   return endUsers.find((u) => u.idp_username)?.idp_username ?? null;
@@ -1555,7 +1566,7 @@ export async function getHostRecoveryLockStatus(
   request: APIRequestContext,
   hostId: number,
 ): Promise<HostRecoveryLockStatus> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const rl = (await res.json()).host?.mdm?.os_settings?.recovery_lock_password ?? {};
   return { status: rl.status ?? null, detail: rl.detail ?? '', passwordAvailable: !!rl.password_available };

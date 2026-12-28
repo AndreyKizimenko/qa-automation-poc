@@ -60,11 +60,11 @@ let softwareByOS: Partial<Record<OsKey, SoftwareTitleRef>> = {};
 const hostByOS: Partial<Record<OsKey, HostRef>> = {};
 
 test.beforeAll(async () => {
-  // findVulnerableSoftwareBySources walks up to five pages of `vulnerable=true`
-  // sequentially, and that query costs 8-15s per page idle on the QA instance —
-  // more when a sibling worker is on it. Sequential is deliberate (the query
-  // degrades sharply under concurrency), so the budget has to cover the walk;
-  // at the 60s hook default a slow instance takes down every test in the file.
+  // findVulnerableSoftwareBySources walks the `vulnerable=true` list, up to ten
+  // pages, one after another. A page takes from 0.1 s to a second or two idle and
+  // more beside a sibling worker. Sequential is deliberate (the query degrades
+  // sharply under concurrency), so the budget has to cover the walk; at the 60s
+  // hook default a slow instance takes down every test in the file.
   test.setTimeout(240_000);
 
   const baseURL = process.env.FLEET_URL!;
@@ -466,7 +466,10 @@ test('Vulnerabilities — a CVE hands off to the hosts running each affected ver
 
   await cveDetail.viewAllHostsFor(row);
 
-  await expect(hostsList.filterPill).toBeVisible();
+  // TODO(fleetdm/fleet#62954): the pill is drawn when the filtered hosts arrive,
+  // and Fleet takes about 2 ms longer for each CVE of the version: 8 to 10 s for
+  // an old Chrome, which this row is on some days.
+  await expect(hostsList.filterPill).toBeVisible({ timeout: 30_000 });
   await expect(hostsList.filterPill).toContainText(software.name);
   await expect(hostsList.filterPill).toContainText(software.version);
   await expect(page).toHaveURL(/software_version_id=\d+/);

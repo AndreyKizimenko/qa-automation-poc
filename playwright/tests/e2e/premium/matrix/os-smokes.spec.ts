@@ -620,7 +620,7 @@ function smokesOf(subject: Subject): void {
         // restart waits for the link (as long as a download) and the release fleetd keeps running, then restarts
         // it and waits for edge, which is already on disk.
         test.setTimeout(restartToReturn ? 900_000 + 420_000 + 60_000 + FLEETD_RESTART_BUDGET : 900_000);
-        const host = await hostOf(request, subject, false, { exclude: FLEETD_NOT_UPDATING });
+        const host = await hostOf(request, subject);
         const home = host.fleetId!;
         // A headless host has no Fleet Desktop to ask.
         const desktop = entry.desktop !== 'none';
@@ -717,16 +717,6 @@ function smokesOf(subject: Subject): void {
     }
   });
 }
-
-/**
- * Pool hosts the fleetd downgrade leaves out: a host it can't downgrade, because its fleetd takes no update.
- * Another VM of the same version runs it instead.
- *
- * TODO(fleetdm/fleet#59221): `prem-win11-02`'s fleetd holds a timestamp whose snapshot it never fetched, so it
- * takes no update and stays on 1.63.0 until Fleet's update server publishes a newer timestamp. Remove it once
- * #59221 is fixed, or once the host has run edge's build for a few nights.
- */
-const FLEETD_NOT_UPDATING: readonly string[] = ['prem-win11-02'];
 
 /** A fixed-title package (the `.msi`) on a fleet shared with others of its kind: these take turns. */
 const takesTurns = ({ entry }: Subject): boolean => entry.role === 'matrix' && entry.package === 'msi';

@@ -1,0 +1,12 @@
+[
+  {
+    "file": "os-smokes.spec.ts",
+    "title": "windows-(10|11|server-2022|server-2025) .*lists its vulnerable software on My device",
+    "why": "Fleet lists no vulnerable software on the lab's Windows hosts, on either tier. It takes a Windows host with an outdated program on it."
+  },
+  {
+    "file": "software/update-on-host.spec.ts",
+    "title": "Claude on the (darwin|windows) VM updates to the library's build when it is behind",
+    "why": "It runs only on a night when the vendor has released a build the VM doesn't have yet."
+  }
+]

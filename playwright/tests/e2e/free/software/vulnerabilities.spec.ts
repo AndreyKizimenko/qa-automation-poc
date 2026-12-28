@@ -50,8 +50,8 @@ let softwareByOS: Partial<Record<OsKey, SoftwareTitleRef>> = {};
 const hostByOS: Partial<Record<OsKey, HostRef>> = {};
 
 test.beforeAll(async () => {
-  // findVulnerableSoftwareBySources walks up to five pages of `vulnerable=true`
-  // sequentially, and each costs several seconds on the QA instance. At the 60s
+  // findVulnerableSoftwareBySources walks the `vulnerable=true` list, up to ten
+  // pages, one after another, and a page can take seconds under load. At the 60s
   // hook default a slow instance takes down every test in the file.
   test.setTimeout(240_000);
 
@@ -289,7 +289,10 @@ test.describe('Software vulnerabilities', () => {
 
     await cveDetail.viewAllHostsFor(row);
 
-    await expect(hostsList.filterPill).toBeVisible();
+    // TODO(fleetdm/fleet#62954): the pill is drawn when the filtered hosts arrive,
+    // and Fleet takes about 2 ms longer for each CVE of the version: 8 to 10 s for
+    // an old Chrome, which this row is on some days.
+    await expect(hostsList.filterPill).toBeVisible({ timeout: 30_000 });
     await expect(hostsList.filterPill).toContainText(software.name);
     await expect(hostsList.filterPill).toContainText(software.version);
     await expect(page).toHaveURL(/software_version_id=\d+/);

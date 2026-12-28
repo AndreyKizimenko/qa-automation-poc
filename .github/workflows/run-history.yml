@@ -30,6 +30,12 @@ on:
         required: false
         type: number
         default: 14
+    outputs:
+      skipped:
+        description: >-
+          The tests that skipped in the last 7 nights, as JSON (`run_history.py skips`): files, titles and
+          counts. Empty when no report could be read.
+        value: ${{ jobs.summary.outputs.skipped }}
     secrets:
       QA_REPORT_PRIVATE_KEY:
         required: false
@@ -48,6 +54,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     continue-on-error: true
+    outputs:
+      skipped: ${{ steps.history.outputs.skipped }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,17 +76,21 @@ jobs:
           echo "present=true" >> "$GITHUB_OUTPUT"
 
       - name: How this run's failures fared before
+        id: history
         if: ${{ steps.key.outputs.present == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           QA_REPORT_KEY: ${{ runner.temp }}/report-private-key.pem
           NIGHTS: ${{ inputs.nights }}
+          SKIPS_OUT: ${{ runner.temp }}/skips.json
         run: |
           if [ ! -f .github/scripts/run-history-summary.sh ]; then
             echo "::notice::This ref has no .github/scripts/run-history-summary.sh (it predates the run history), so no history is written."
             exit 0
           fi
           bash .github/scripts/run-history-summary.sh "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "" "$NIGHTS" >> "$GITHUB_STEP_SUMMARY"
+          # One line of JSON, so it fits the output file's name=value form.
+          if [ -s "$SKIPS_OUT" ]; then echo "skipped=$(cat "$SKIPS_OUT")" >> "$GITHUB_OUTPUT"; fi
 
       - name: Remove the key
         if: ${{ always() }}

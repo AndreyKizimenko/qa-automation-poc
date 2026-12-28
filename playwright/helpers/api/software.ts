@@ -36,10 +36,11 @@ export interface SoftwarePackageRef {
  * QA MySQL's temp-table space (`Error 1114 … table is full`), which used to
  * surface as a silently missing title.
  *
- * Pages up to `maxPages × perPage`. Paging is load-bearing: the QA instances
- * carry hundreds of vulnerable titles and the default ordering puts the deb
- * packages first, so a single-page lookup can only ever match `deb_packages`
- * and starves the macOS/Windows callers into skipping.
+ * Reads the list to its end unless every group has matched. Its order is by
+ * host count, and the Linux simulations share hundreds of deb packages, so the
+ * first macOS and Windows titles sit past the 600th of 800 to 1,000. A lookup
+ * that stops short finds none and reads as "no macOS software", which skips the
+ * caller's test on every run.
  *
  * A match must carry a CVE on one of the versions returned *for the requested
  * scope*, because callers drill from the title into a vulnerable version.
@@ -59,13 +60,13 @@ export async function findVulnerableSoftwareBySources<K extends string>(
   baseURL: string,
   token: string,
   sourceGroups: Record<K, string[]>,
-  opts: { fleetId?: number; perPage?: number; maxPages?: number } = {},
+  opts: { fleetId?: number; perPage?: number } = {},
 ): Promise<Partial<Record<K, SoftwareTitleRef>>> {
-  const { fleetId, perPage = 100, maxPages = 5 } = opts;
+  const { fleetId, perPage = 100 } = opts;
   const found: Partial<Record<K, SoftwareTitleRef>> = {};
   const pending = Object.keys(sourceGroups) as K[];
 
-  for (let page = 0; page < maxPages && pending.length; page++) {
+  for (let page = 0; pending.length; page++) {
     const params = new URLSearchParams({
       vulnerable: 'true',
       per_page: String(perPage),

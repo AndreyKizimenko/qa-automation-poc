@@ -402,6 +402,11 @@ Every `test.skip(...)` or `test.describe.skip(...)` needs an inline comment nami
 
 Lint holds a skip to this (`suite/skip-needs-reason`, under *Pre-PR check*): one that takes a test out of every run fails without `TODO(fleetdm/fleet#N)` or `TODO.md` in the comment directly above it, and a conditional one fails without its reason argument. So a `.skip` left over from debugging can't reach `main`.
 
+**A skip is looked at again every Monday.** The nightly's `skip-check` job keeps one GitHub issue listing the tests
+that skipped on every night of the week, a guard's included, and the skips and workarounds whose Fleet issue has
+closed ([`docs/ci-pipeline.md`](docs/ci-pipeline.md)). A guard that rightly skips every night is recorded in
+`.github/skip-check/known.json`, with its reason.
+
 ## CI and the shared instances — current facts
 
 The one place for facts that change. Skills and docs point here rather than restating them, so when one

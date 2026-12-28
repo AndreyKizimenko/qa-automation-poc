@@ -6,6 +6,7 @@
 // routes (`/policies/:id`) take no scope.
 import type { APIRequestContext } from '@playwright/test';
 import { apiUrl, authHeaders, expectOk } from './core';
+import { readHostRecord } from './hosts';
 
 export interface PolicyRef {
   id: number;
@@ -108,7 +109,7 @@ export async function deleteFleetPolicies(
  * as a VM.
  */
 export async function listHostPolicyIds(request: APIRequestContext, hostId: number): Promise<number[]> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   return (((await res.json()).host?.policies ?? []) as Array<{ id: number }>).map((p) => p.id).sort((a, b) => a - b);
 }
@@ -173,7 +174,7 @@ export async function getHostPolicyResponses(
   request: APIRequestContext,
   hostId: number,
 ): Promise<Map<number, string>> {
-  const res = await request.get(apiUrl(`hosts/${hostId}`), { headers: authHeaders() });
+  const res = await readHostRecord(request, hostId);
   await expectOk(res, `Failed to read host ${hostId}`);
   const policies = ((await res.json()).host?.policies ?? []) as Array<{ id: number; response: string }>;
   return new Map(policies.map((p) => [p.id, p.response ?? '']));

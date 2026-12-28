@@ -19,10 +19,9 @@
  * by its three values: the card sorts its page again, and versions tied on host
  * count (the four leading ones are, on both instances) come out reversed.
  *
- * **Lists are waited for by their response, not by 10 s.** On premium the
- * dashboard's exposure chart keeps the server busy for seconds after the test
- * has moved on, and the hosts and software lists these links open are slow
- * beside it (`fleet-traps.md` → Waiting; fleetdm/fleet#58928).
+ * **The hosts list a row opens is waited for by its response, not by 10 s.** On
+ * premium the dashboard's exposure chart keeps the server busy for seconds after
+ * the test has moved on.
  *
  * Premium's fleet scope, where both links carry the fleet, is in
  * `premium/dashboard/fleet-scoped-cards.spec.ts`.
@@ -100,7 +99,7 @@ test.describe('Dashboard • Vulnerable software', () => {
     await openDashboard(dashboard);
     await expect(dashboard.viewAllSoftwareButton).toBeVisible();
 
-    await softwareTitles.vulnerableListRequestedBy(() => dashboard.viewAllSoftwareButton.click());
+    await dashboard.viewAllSoftwareButton.click();
 
     await expect(dashboard.page).toHaveURL(/\/software\/inventory\?(.*&)?vulnerable=true(&|$)/);
     // The button reads "Add filters" until a filter is on: the one the link carried.

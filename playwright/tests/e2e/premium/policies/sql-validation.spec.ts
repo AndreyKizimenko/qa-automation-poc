@@ -94,10 +94,7 @@ test.describe('Premium • Policies • SQL validation', () => {
     await policyEdit.gotoEdit(createdId);
     await expect(policyEdit.nameInput).toHaveValue(name);
     expect(await policyEdit.sqlText()).toBe(badSql);
-    // TODO(fleetdm/fleet#59085): Fleet 5 validates a saved query on blur, not
-    // when it loads, so the error shows only once the editor is left. Drop the
-    // blur once a reopened query shows its error by itself.
-    await policyEdit.blurSql();
+    // Fleet validates the stored SQL as the form loads: nothing focuses the editor here.
     await expect(policyEdit.sqlSyntaxError).toBeVisible();
   });
 });

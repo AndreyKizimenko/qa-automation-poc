@@ -10,11 +10,14 @@ per run in a local history file and reads it back.
 Usage:
     run_history.py add  <report-dir> [--run ID] [--tier premium|free|os-smokes|encryption] [--build REV]
     run_history.py show <report-dir> [--run ID] [--tier premium|free|os-smokes|encryption] [--last 14]
+    run_history.py skips [--last 7]
 
   add    append the report's tests to the history. A run already recorded for
          that tier is left alone, so adding twice is harmless.
   show   for each test that failed or was flaky in the report: how it fared in
          the runs recorded before this one, and whether the error is the same.
+  skips  as JSON, every test that skipped in the last runs of its tier: how many
+         of them it was in, and how many it skipped in.
 
   --run      the GitHub run id. Read from a `run-<id>` folder in the path when
              omitted (what fetch_ci_run.sh's callers name their download dir).
@@ -219,6 +222,27 @@ def cmd_show(args):
                   f"most recently {last['date'][:10]} (run {last['run']}, {last['outcome']})")
 
 
+def cmd_skips(args):
+    history = load_history(args.history)
+    if not history:
+        sys.exit(f"no runs recorded in {args.history}: that says nothing about what skipped")
+    skips = []
+    for tier in sorted({e["tier"] for e in history}):
+        runs = sorted({(e["date"], e["run"]) for e in history if e["tier"] == tier})[-args.last:]
+        window = {run for _, run in runs}
+        by_test = {}
+        for e in history:
+            if e["tier"] == tier and e["run"] in window:
+                by_test.setdefault(key(e), {}).setdefault(e["run"], []).append(e["outcome"])
+        for (_, project, file, title), nights in by_test.items():
+            # Listed more than once in a run (a setup step), it skipped only if every copy did.
+            skipped = sum(all(o == "skipped" for o in outcomes) for outcomes in nights.values())
+            if skipped:
+                skips.append({"tier": tier, "project": project, "file": file, "title": title,
+                              "nights": len(nights), "skipped": skipped})
+    print(json.dumps(skips, ensure_ascii=False))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -233,6 +257,10 @@ def main():
         else:
             p.add_argument("--last", type=int, default=14, help="how many earlier runs to look back over (default 14)")
         p.set_defaults(fn=fn)
+    p = sub.add_parser("skips")
+    p.add_argument("--history", default=None)
+    p.add_argument("--last", type=int, default=7, help="how many of a tier's latest runs to look at (default 7)")
+    p.set_defaults(fn=cmd_skips)
     args = ap.parse_args()
     args.history = args.history or default_history()
     args.fn(args)
