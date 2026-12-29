@@ -331,6 +331,13 @@ Each of these looked like something else at first.
   row, and count the sighting there. Each Windows matrix host takes such a leftover off before its own upload, so
   it costs the one test whose undo failed, which passes on its retry and reads as flaky: the first attempt's error
   is the finding.
+  A package **upload** can answer it too (2026-12-29, nightly 52505786923, a per-run `.rpm` on OS matrix; the retry
+  passed). #60117 doesn't cover that: the upload's insert is retried on a deadlock, the statements before it in
+  `MatchOrCreateSoftwareInstaller` aren't. Its cause is unread, so get the log line for the uuid before filing.
+- **`getByRole('button', …)` not found while the snapshot shows a `link` of the same name.** Fleet turned a button that
+  only navigates into a real link (`ArrowLink`, fleetdm/fleet#62094), so it can be opened in a new tab; it still looks
+  like a button on the screenshot → `test-bug`, one row. Seen 2026-12-29 (nightly 52505786923: "Create manually" on the
+  Add profile page, 15 failed and 18 did not run, every UI upload of a profile on both tiers).
 - **Hundreds red on one line of a page object's `goto()`, on both tiers, the snapshot a complete page in a
   layout the page object doesn't describe.** Fleet deleted the element the anchor waits on: the dashboard's
   `data-testid="card"` went with `HostCountCard` in the Fleet 5 dashboard redesign (fleetdm/fleet#60573, on the RC as
