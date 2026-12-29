@@ -57,7 +57,7 @@ export class ConfigurationProfilesPage {
    * builder whenever AI features are on, gitops mode is off and Apple or Windows
    * MDM is on (`ProfileFormPage.tsx`'s `showAIView`); this leads to `/new/manual`.
    */
-  readonly createManuallyButton: Locator;
+  readonly createManuallyLink: Locator;
   readonly listItem: Locator;
 
   /** The Add / Edit profile page's form. */
@@ -93,7 +93,8 @@ export class ConfigurationProfilesPage {
     // The "Add profile" button label is shared between the empty-state card
     // and the populated-list heading; both open the Add profile page.
     this.addProfileButton = page.getByRole('button', { name: 'Add profile' }).first();
-    this.createManuallyButton = page.getByRole('button', { name: 'Create manually', exact: true });
+    // A link styled as a button (Fleet's `ArrowLink`), so its role is link.
+    this.createManuallyLink = page.getByRole('link', { name: 'Create manually', exact: true });
     this.listItem = page.locator('.profile-list-item');
 
     // A <form> has no role without an accessible name and Fleet gives this one
@@ -142,9 +143,9 @@ export class ConfigurationProfilesPage {
   async openAddProfile(): Promise<void> {
     await this.addProfileButton.click();
     await expect(this.page).toHaveURL(/\/configuration-profiles\/new/);
-    await expect(this.profileForm.or(this.createManuallyButton)).toBeVisible();
-    if (await this.createManuallyButton.isVisible()) {
-      await this.createManuallyButton.click();
+    await expect(this.profileForm.or(this.createManuallyLink)).toBeVisible();
+    if (await this.createManuallyLink.isVisible()) {
+      await this.createManuallyLink.click();
       await expect(this.page).toHaveURL(/\/configuration-profiles\/new\/manual/);
     }
     await expect(this.profileForm).toBeVisible();
