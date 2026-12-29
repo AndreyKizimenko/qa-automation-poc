@@ -6,8 +6,9 @@
  * - over the 5 s budget but answering → `slow`, flagged, the family still passes
  * - never answering (non-2xx or past the request cap on every sample) → `broken`
  * - a mix → `error`
+ * - answering with more rows than the shape's `maxRows` → `unbounded`
  *
- * Only `error` / `broken` fail a family, through soft expectations so every
+ * Only `error` / `unbounded` / `broken` fail a family, through soft expectations so every
  * shape is still sampled and reported. Each family's results are written to
  * `.perf-results-api/` as it finishes; the global teardown (`perf-teardown.ts`)
  * merges them into `.perf-history-api/<timestamp>/` and prints the comparison
@@ -116,6 +117,14 @@ async function runFamily(name: string, shapes: Shape[], testInfo: TestInfo, gapM
   );
 
   for (const r of results) {
+    if (r.severity === 'unbounded') {
+      const biggest = r.samples.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+      expect.soft(
+        r.severity,
+        `${r.key} — answered ${biggest.rows ?? 'an unread number of'} rows, ${biggest.bytes} bytes; a list without per_page should stop at ${r.maxRows} — ${r.url}`,
+      ).not.toBe('unbounded');
+      continue;
+    }
     if (r.severity !== 'error' && r.severity !== 'broken') continue;
     const failing = r.samples.find((s) => !(s.status >= 200 && s.status < 300));
     expect.soft(

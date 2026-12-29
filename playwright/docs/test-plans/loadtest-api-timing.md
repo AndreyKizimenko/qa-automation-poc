@@ -13,7 +13,7 @@ Written 2026-10-01 against the 4.93 RC loadtest instance (4.93.0-rc, `rc-minor-f
 
 Implemented the same day as the `loadtest-api` Playwright project:
 
-- `tests/loadtest/api/shapes.ts` — the §6 matrix as data (556 shapes in 12 families before scope
+- `tests/loadtest/api/shapes.ts` — the §6 matrix as data (559 shapes in 12 families before scope
   expansion, including the `ui` family of §6.0), each with its priority and scope and, where one applies,
   its issue; `resolve.ts` looks up the ids; `helpers/perf-api.ts` samples and grades. `shapes.ts` is the
   source of truth — §6 below is the original proposal, and the end of §6 lists where they differ.
@@ -23,7 +23,10 @@ Implemented the same day as the `loadtest-api` Playwright project:
   `max_vulnerabilities` whose page can hold Linux rows (no platform, `platform=linux`, the sorts,
   `page=1`, `per_page=100`, the dashboard OS card). At 10k hosts each one took a Fleet task from
   ~250 MB to 1.5–3.4 GB for about a minute, and a few a minute OOM-killed 4 GB tasks
-  (fleetdm/fleet#54584). With `API_HEAVY=1` a last `heavy` test samples them one at a time, 60 s
+  (fleetdm/fleet#54584). The `no_per_page` shapes on the lists that grow with the fleet (hosts, software
+  titles, vulnerabilities, global policies, reports, activities) are `heavy` too: without `per_page` Fleet
+  returns every row, and one `vulnerabilities` call answered 53.6 MB in 47 s on a 10k-host load test
+  (fleetdm/fleet#62039). With `API_HEAVY=1` a last `heavy` test samples them one at a time, 60 s
   apart (`-g heavy` for only those); their ids and families are unchanged.
 - Fleet 5 removed some 4.x routes and parameters (410 / 422). When the server's `version` is 5 or later,
   a shape whose request changed sends its `fleet5` variant under the same id, so history compares the
@@ -36,8 +39,10 @@ Implemented the same day as the `loadtest-api` Playwright project:
   `controls.filevault.summary`, `controls.integrations.abm`, `controls.integrations.mdm_apple`. Run against
   a Fleet 5 checkout, the audit script checks the variants.
 - Severity: a median over 5 s while every sample answers is `slow` (flagged, never a failure; sampling
-  is capped at 3 min per shape and 90 s per request); never answering is `broken`, a mix is `error`, and
-  either fails the family; an `optional` shape that answers 4xx on every sample is `unavailable` (the
+  is capped at 3 min per shape and 90 s per request); never answering is `broken`, a mix is `error`; a shape
+  with `maxRows` that answers more rows than that (the body's longest top-level array), or a body over
+  64 MB, is `unbounded` (the `no_per_page` shapes and `software.versions.no_per_page`, at 10,000 rows, the
+  cap `software/versions` falls back to); any of the three fails the family; an `optional` shape that answers 4xx on every sample is `unavailable` (the
   feature is off on that instance).
 - Results: `.perf-history-api/<timestamp>/summary.md` + `results.json`, console table with the last
   three runs' medians, dataset counts and resolved ids in the run metadata.
@@ -46,7 +51,7 @@ Implemented the same day as the `loadtest-api` Playwright project:
   that first run took ~2 min at two samples; skipped shapes report their missing id; a failing family
   restarts the worker and the resolution cache is reused. Every shape was then audited mechanically against
   Fleet's registered GET routes and the query parameters each route's request struct decodes (663 variants
-  then, all routed, all parameters decoded; the matrix expands to 694 today) — the audit script is
+  then, all routed, all parameters decoded; the matrix expands to 700 today) — the audit script is
   `tools/loadtest-api-audit/audit-shapes.py` in the repo root.
 - What that first local run and the audit turned up, after checking each against the server code:
   - `hosts?connected_to_fleet=true&fleet_id=N` (and `hosts/count`) answer the masked 422 while the same
